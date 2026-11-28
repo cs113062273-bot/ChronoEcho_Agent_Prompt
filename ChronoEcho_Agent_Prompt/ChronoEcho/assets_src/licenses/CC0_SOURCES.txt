@@ -1,0 +1,19 @@
+CC0 (Creative Commons Zero v1.0 Universal) assets used by CHRONO ECHO
+Each item below was checked on its official page on 2026-11-28; the page listed the licence as CC0.
+CC0 does not require attribution; we credit the authors anyway (see ASSET_CREDITS.md).
+
+[Tileset]
+SciFi_DungeonTileset_Thetra00 by Thetra00
+https://thetra00.itch.io/scifi-dungeontileset-thretra00
+Page text: "Lizence: CC0" / itch.io asset licence "Creative Commons Zero v1.0 Universal"
+
+[Music] by yd (OpenGameArt user "yd"), each page licence: CC0
+https://opengameart.org/content/another-space-background-track   (ObservingTheStar)
+https://opengameart.org/content/space-music-out-there            (OutThere)
+https://opengameart.org/content/background-space-track           (MyVeryOwnDeadShip)
+https://opengameart.org/content/factory-ambiance                 (Factory)
+https://opengameart.org/content/galactic-temple                  (GalacticTemple)
+https://opengameart.org/content/pressure                         (Pressure)
+
+[Music] Dark Sci-Fi Audio Pack by SRG774 (OpenGameArt user "srg774"), licence: CC0
+https://opengameart.org/content/dark-sci-fi-audio-pack

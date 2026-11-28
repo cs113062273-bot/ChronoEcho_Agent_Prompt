@@ -1,0 +1,31 @@
+title The Last Sanctuary
+music hub
+theme 0
+npc iris
+npc bolt
+npc kai
+npc worker@rescued_worker
+npc mina@rescued_mina
+npc researcher@rescued_researcher
+sign SANCTUARY LOG: The Time Gate leads to every district you have unlocked. Save terminals fully restore you.
+sign TRAINING YARD: Hit a dummy, summon your Echo (E), then hit it again as your past self does. Two hits within 0.4s = Resonance.
+chest item 0 2
+---
+########################################
+#*p.t.p..t..*.###*....*###.*.....k.k..*#
+#.............###..T...###.............#
+#.....N....,..###......###........N..k.#
+#....,........###......###.............#
+#.p.........................,....k.....#
+#......................................#
+########........?...S...........########
+#............*............*............#
+#..................,................,..#
+#,,,,,,,,,,............$...............#
+#........?......................N......#
+#..d...........,....@.................p#
+#.....d............................N...#
+#.......................,..N...........#
+#..d..........................N..t..t..#
+#*....................................*#
+########################################
