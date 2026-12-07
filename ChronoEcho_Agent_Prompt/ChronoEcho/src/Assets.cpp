@@ -4,7 +4,7 @@
 
 Assets::~Assets() {
     for (auto& kv : bitmaps) al_destroy_bitmap(kv.second);
-    ALLEGRO_FONT* fonts[] = {small, medium, large, title, number};
+    ALLEGRO_FONT* fonts[] = {small, medium, large, title, number, titleCjk, numberCjk};
     for (ALLEGRO_FONT* f : fonts)
         if (f) al_destroy_font(f);
 }
@@ -33,8 +33,14 @@ bool Assets::loadAll() {
     bool ok = true;
     // 像素圖使用最近鄰取樣（不模糊）
     al_set_new_bitmap_flags(ALLEGRO_VIDEO_BITMAP);
-    const char* required[] = {"sprites/tileset", "sprites/hero", "sprites/npcs"};
+    // 角色與道具的格子圖（由 tools/process_generated.py 從 assets_src/generated/ 產生）
+    const char* required[] = {"sprites/tileset", "sprites/hero", "sprites/npcs", "sprites/props",
+                              "sprites/boss_warden", "sprites/boss_paradox", "sprites/boss_chronos", "sprites/boss_forge",
+                              "fx/relic_vfx"};
     for (const char* n : required) ok = loadBitmap(n, true) && ok;
+    // 遺物圖示常被縮小顯示：縮小時用線性取樣避免鋸齒，放大時仍保持像素感
+    al_set_new_bitmap_flags(ALLEGRO_VIDEO_BITMAP | ALLEGRO_MIN_LINEAR);
+    ok = loadBitmap("ui/relics", true) && ok;
 
     // 特效貼圖用線性取樣（柔和光暈）
     al_set_new_bitmap_flags(ALLEGRO_VIDEO_BITMAP | ALLEGRO_MIN_LINEAR | ALLEGRO_MAG_LINEAR);
@@ -42,14 +48,13 @@ bool Assets::loadAll() {
                         "twirl", "flare", "scorch", "trace", "symbol"};
     for (const char* n : fx) ok = loadBitmap(std::string("fx/") + n, true) && ok;
 
-    // 選用素材：之後由 ChatGPT 生成並放進資料夾就會自動使用（見 ASSET_REQUESTS.md）
+    // 插畫：缺少時程式會改畫替代畫面，所以是選用的
     const char* optional[] = {
-        "ui/menu_bg", "ui/logo", "ui/relics",
+        "ui/menu_bg", "ui/logo",
         "portraits/iris", "portraits/kai", "portraits/mina", "portraits/bolt",
         "portraits/researcher", "portraits/worker", "portraits/watcher", "portraits/hero",
         "cg/chapter0", "cg/chapter1", "cg/chapter2", "cg/chapter3", "cg/chapter4",
-        "cg/ending_true", "cg/ending_normal",
-        "sprites/boss_warden", "sprites/boss_paradox", "sprites/boss_chronos"};
+        "cg/ending_true", "cg/ending_normal"};
     for (const char* n : optional) loadBitmap(n, false);
     al_set_new_bitmap_flags(ALLEGRO_VIDEO_BITMAP);
 
@@ -62,7 +67,12 @@ bool Assets::loadAll() {
     number = al_load_ttf_font("assets/fonts/Oxanium.ttf", 22, 0);
     if (!small || !medium || !large || !title || !number) {
         std::fprintf(stderr, "[Assets] failed to load fonts\n");
-        ok = false;
+        return false;
     }
+    // 中文模式時，標題、數字字型（Oxanium）裡沒有的中文字由 Cubic 11 補上
+    titleCjk = al_load_ttf_font("assets/fonts/Cubic_11.ttf", 66, mono);
+    numberCjk = al_load_ttf_font("assets/fonts/Cubic_11.ttf", 22, mono);
+    if (titleCjk) al_set_fallback_font(title, titleCjk);
+    if (numberCjk) al_set_fallback_font(number, numberCjk);
     return ok;
 }

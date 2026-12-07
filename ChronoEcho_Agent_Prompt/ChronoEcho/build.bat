@@ -41,7 +41,7 @@ goto end
 
 :test
 echo Building tests.exe ...
-g++ -std=c++17 -O2 -Wall -Wextra -Isrc tests\tests.cpp src\Progress.cpp src\Items.cpp src\TileMap.cpp -o tests.exe
+g++ -std=c++17 -O2 -Wall -Wextra -Isrc tests\tests.cpp src\Progress.cpp src\Items.cpp src\TileMap.cpp src\Lang.cpp -o tests.exe
 if errorlevel 1 exit /b 1
 "%~dp0tests.exe"
 

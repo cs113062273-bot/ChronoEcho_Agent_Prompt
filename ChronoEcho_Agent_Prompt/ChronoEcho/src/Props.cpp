@@ -1,6 +1,7 @@
 #include "Props.h"
 #include <allegro5/allegro_primitives.h>
 #include <cmath>
+#include "Config.h"
 #include "Draw.h"
 #include "Game.h"
 #include "World.h"
@@ -39,14 +40,14 @@ void Npc::draw(World& w) {
     al_draw_filled_ellipse(x, y, 6, 2.5f, draw::col(0, 0, 0, 0.45f));
     int frame = (int)(animTime / 0.5f) % 2;
     if (spriteRow >= 0) {
-        draw::sprite(a.bmp("sprites/npcs"), frame * 16, spriteRow * 16, 16, 16, x - 8, y - 16, facingLeft);
+        draw::cell(a.bmp("sprites/npcs"), cfg::CHAR_CELL, frame, spriteRow, x, y, cfg::SPRITE_SCALE, facingLeft);
     } else {
         // 商人 BOLT-7：tileset 的藍色機器人
         draw::sprite(a.bmp("sprites/tileset"), 0, 176 + frame * 16, 16, 16, x - 8, y - 16, facingLeft);
     }
     // 頭上的對話提示
     float bob = std::sin(animTime * 4) * 1.5f;
-    al_draw_filled_circle(x, y - 22 + bob, 2, draw::hex(draw::GOLD, 0.9f));
+    al_draw_filled_circle(x, y - 26 + bob, 2, draw::hex(draw::GOLD, 0.9f));
 }
 
 Chest::Chest(const std::string& f, const std::string& c, float px, float py) : flag(f), content(c) {

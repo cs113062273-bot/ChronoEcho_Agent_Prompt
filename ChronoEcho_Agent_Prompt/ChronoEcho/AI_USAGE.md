@@ -66,7 +66,23 @@
   - `build.bat` 的問題是檔案用 LF 換行。cmd 需要 CRLF，所以把換行改成 CRLF。
   - 另外讓 `build.bat` 不依賴 make，直接呼叫 g++。
 - What we accepted, rejected, or changed：接受。
-- Verification performed and result：用只含 `C:\Windows\System32` 的 PATH 執行 `build.bat test`，結果是 310 passed, 0 failed（當時的測試數；之後又加了出口抵達點測試，現在是 332 項）；`build.bat` 成功產生 exe；用最小 PATH 啟動遊戲，確認 DLL 齊全。
+- Verification performed and result：用只含 `C:\Windows\System32` 的 PATH 執行 `build.bat test`，結果是 310 passed, 0 failed（當時的測試數；之後又加了出口抵達點測試和格子圖檢查，現在是 468 項）；`build.bat` 成功產生 exe；用最小 PATH 啟動遊戲，確認 DLL 齊全。
+- What we learned or still do not know：（請填寫）
+
+### Interaction 5：把 ChatGPT 生成的動作表整合進遊戲
+
+- Tool/model：Claude Code（Claude Opus）；圖片由使用者用 ChatGPT 生成
+- Task or question：生成圖不是精確的像素格（有半透明背景霧氣、每格大小不一、特效黏在角色旁邊），要裁成遊戲能用的動畫，並讓 Boss 動畫跟著招式切換，但不能改變戰鬥判定。
+- Relevant files/functions：`tools/process_generated.py`、`draw::cell`、`src/BossFrames.h`、`Boss::pickAnim`、`Effects::sprite`
+- Our prediction before asking：（請填寫）
+- Important suggestion：
+  - 所有動畫都排成「一列一個動作、一格一張畫面」的格子圖，遊戲只用一個 `draw::cell` 畫，不引入骨架或資源系統。
+  - 同一隻角色的所有格子用同一個縮放比例；浮空 Boss 用遮罩互相關（template matching）讓每格身體對齊待機第 0 格。
+  - Boss 動畫只讀戰鬥狀態，不改戰鬥數值；死亡動畫交給 Effects 播放，獎勵與存檔流程不變。
+- What we accepted, rejected, or changed：
+  - 被推翻的做法：第一版對齊時，悖論之眼的「召喚」格在預覽圖裡往上跳了約 30 px。改成只用身體部分比對後仍然不對，放大檢查才發現原圖的召喚格**身體本來就畫得比較小**，對齊演算法無法修正大小不同。最後不用那 4 格，召喚改用同尺寸的蓄力格。
+  - 熔爐守衛原本沒有獨立美術，先共用守衛動畫加偏橘色；之後使用者補生成 ART-13（同版面），改用獨立造型。召喚格也補了一張身體大小一致的 ART-11_cast，工具依身體寬度自動換算比例。
+- Verification performed and result：`--preview` 逐格 contact sheet 人工檢查；新增 `testAtlases`（PNG 寬高 vs. 格數、動畫格數不越界），454 項全過；`--shots` 巡覽 30 張截圖逐張檢查，`make check`（邊界檢查模式）跑完全程，結束碼 0。
 - What we learned or still do not know：（請填寫）
 
 ## Required AI audit

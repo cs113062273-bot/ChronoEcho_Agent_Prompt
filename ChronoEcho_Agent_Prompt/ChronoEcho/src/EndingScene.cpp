@@ -20,6 +20,7 @@ EndingScene::EndingScene(Game& g, Kind k, float rt) : Scene(g), kind(k), rushTim
         rank = rt < 240 ? "S" : rt < 360 ? "A" : rt < 540 ? "B" : "C";
     } else {
         pages = endingStory(k == Kind::TrueEnding);
+        for (std::string& page : pages) page = tr(page);   // 打字機效果要用翻譯後的長度
         g.audio.playMusic("ending");
         const PlayStats& s = g.progress.stats;
         int score = 0;

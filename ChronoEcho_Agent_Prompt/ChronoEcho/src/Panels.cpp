@@ -50,8 +50,10 @@ void drawRelicIcon(Game& g, int relic, float cx, float cy, float size) {
     unsigned rc = rarityColor(r.rarity);
     al_draw_filled_circle(cx, cy, size * 0.5f, hex(0x0B1821, 0.9f));
     if (sheet) {
-        // 正式圖示：relics.png 為 12 格 32x32 橫排
-        al_draw_scaled_bitmap(sheet, relic * 32, 0, 32, 32, cx - size / 2, cy - size / 2, size, size, 0);
+        // relics.png：第 relic 列是這個遺物的 6 格待機動畫（每格 64 x 64），每秒 8 格無限循環
+        int frame = (int)(al_get_time() * 8) % 6;
+        al_draw_scaled_bitmap(sheet, frame * 64, relic * 64, 64, 64, cx - size * 0.42f, cy - size * 0.42f,
+                              size * 0.84f, size * 0.84f, 0);
     } else {
         // 暫時圖示：用粒子貼圖組合，依稀有度上色（見 ASSET_REQUESTS.md ART-40）
         static const char* tex[4] = {"fx/magic", "fx/twirl", "fx/star", "fx/flare"};
@@ -64,6 +66,14 @@ void drawRelicIcon(Game& g, int relic, float cx, float cy, float size) {
 // ============================================================
 //  對話
 // ============================================================
+DialogPanel::DialogPanel(Conversation c, std::string npcId) : convo(std::move(c)), npc(std::move(npcId)) {
+    // 先把整段對話翻好：打字機效果是用「翻譯後」的字串長度計算
+    for (DialogLine& l : convo.lines) {
+        l.speaker = tr(l.speaker);
+        l.text = tr(l.text);
+    }
+}
+
 bool DialogPanel::update(PlayScene& s) {
     Game& g = s.getGame();
     if (convo.lines.empty()) return false;
@@ -113,8 +123,9 @@ static void drawPortrait(Game& g, const std::string& id, float x, float y, float
     ALLEGRO_BITMAP* npcs = g.assets.bmp("sprites/npcs");
     float sc = size / 16.0f * 0.8f;
     float sx = px + size * 0.1f, sy = py + size * 0.1f;
-    if (row >= 0) draw::sprite(npcs, 0, row * 16, 16, 16, sx, sy, false, al_map_rgb(255, 255, 255), sc);
-    else if (id == "hero") draw::sprite(g.assets.bmp("sprites/hero"), 0, 0, 16, 16, sx, sy, false, al_map_rgb(255, 255, 255), sc);
+    float footX = px + size / 2, footY = py + size * 0.95f;
+    if (row >= 0) draw::cell(npcs, cfg::CHAR_CELL, 0, row, footX, footY, size / cfg::CHAR_CELL);
+    else if (id == "hero") draw::hero(g.assets.bmp("sprites/hero"), 0, footX, footY, false, al_map_rgb(255, 255, 255), size / 32.0f);
     else if (id == "bolt") draw::sprite(g.assets.bmp("sprites/tileset"), 0, 176, 16, 16, sx, sy, false, al_map_rgb(255, 255, 255), sc);
     else glow(g.assets.bmp("fx/symbol"), px + size / 2, py + size / 2, size, hex(GOLD, 0.8f), (float)al_get_time() * 0.3f);
 }
@@ -131,7 +142,7 @@ void DialogPanel::draw(PlayScene& s) {
     float bx = 120, by = 500, bw = 1040, bh = 190;
     panel(bx, by, bw, bh, hex(isHero ? HERO : TIME));
     // 名牌
-    float nameW = al_get_text_width(g.assets.medium, l.speaker.c_str()) + 40;
+    float nameW = al_get_text_width(g.assets.medium, tr(l.speaker).c_str()) + 40;
     float nx = isHero ? bx + bw - nameW - 30 : bx + 30;
     al_draw_filled_rounded_rectangle(nx, by - 26, nx + nameW, by + 14, 4, 4, hex(0x0B1821));
     al_draw_rounded_rectangle(nx, by - 26, nx + nameW, by + 14, 4, 4, hex(isHero ? HERO : TIME), 2);
@@ -158,7 +169,10 @@ bool MessagePanel::update(PlayScene& s) {
 
 void MessagePanel::draw(PlayScene& s) {
     Game& g = s.getGame();
-    float w = 700, h = 230, x = CX - w / 2, y = 230;
+    // 框的高度跟著文字行數變化（標題 84 + 每行 40 + 底部提示 60），並保持在畫面中間
+    float w = 700, x = CX - w / 2;
+    float h = std::max(230.0f, 84 + lineCount(g.assets.medium, w - 80, text) * 40.0f + 60);
+    float y = (cfg::SCREEN_H - h) / 2;
     float k = std::min(1.0f, timer * 6);
     al_draw_filled_rectangle(0, 0, cfg::SCREEN_W, cfg::SCREEN_H, col(0, 0, 0, 0.4f * k));
     glow(g.assets.bmp("fx/glow"), CX, y + h / 2, 700 * k, hex(color, 0.15f));
@@ -414,7 +428,7 @@ bool LevelUpPanel::update(PlayScene& s) {
     if (g.input.confirm()) {
         applyUpgrade(g.progress.player, cards[cursor]);
         g.audio.play("levelup");
-        s.banner("Upgrade: " + upgradeText(cards[cursor]));
+        s.banner(tr("Upgrade: ") + tr(upgradeText(cards[cursor])));
         return false;
     }
     return true;
@@ -480,7 +494,7 @@ void PausePanel::draw(PlayScene& s) {
         text(g.assets.medium, hex(sel ? GOLD : WHITE), CX, y, ALLEGRO_ALIGN_CENTRE, opts[i]);
     }
     std::string area = s.world.map.title;
-    footer(g, 640, area + "   |   Play time " + std::to_string((int)g.progress.stats.playTime / 60) + " min");
+    footer(g, 640, tr(area) + tr("   |   Play time " + std::to_string((int)g.progress.stats.playTime / 60) + " min"));
 }
 
 // ============================================================

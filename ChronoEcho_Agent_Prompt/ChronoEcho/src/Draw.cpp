@@ -1,4 +1,5 @@
 #include "Draw.h"
+#include "Lang.h"
 #include <allegro5/allegro_primitives.h>
 #include <algorithm>
 #include <vector>
@@ -53,50 +54,75 @@ void bar(float x, float y, float w, float h, float ratio, ALLEGRO_COLOR fill, AL
     al_draw_rectangle(x - 1, y - 1, x + w + 1, y + h + 1, hex(0x000000, 0.8f), 2);
 }
 
+// 所有文字在畫之前都先經過 tr()：中文模式時會換成中文（見 Lang.h）
 void text(ALLEGRO_FONT* f, ALLEGRO_COLOR c, float x, float y, int align, const std::string& s) {
-    al_draw_text(f, c, x, y, align, s.c_str());
+    al_draw_text(f, c, x, y, align, tr(s).c_str());
 }
 
-void textShadow(ALLEGRO_FONT* f, ALLEGRO_COLOR c, float x, float y, int align, const std::string& s) {
+void textShadow(ALLEGRO_FONT* f, ALLEGRO_COLOR c, float x, float y, int align, const std::string& raw) {
+    std::string s = tr(raw);
     al_draw_text(f, hex(0x000000, 0.75f * c.a), x + 2, y + 2, align, s.c_str());
     al_draw_text(f, c, x, y, align, s.c_str());
 }
 
-// 自動換行：以「單字」為單位斷行（英文不能從單字中間切開）
-// maxChars >= 0 時只畫前 maxChars 個字元（對話框的打字機效果）
-void wrapped(ALLEGRO_FONT* f, ALLEGRO_COLOR c, float x, float y, float maxW, float lineH,
-             const std::string& s, int maxChars) {
-    std::string visible = (maxChars >= 0 && maxChars < (int)s.size()) ? s.substr(0, maxChars) : s;
-    // 先用完整字串決定斷行位置，打字時文字才不會跳行
-    std::vector<std::string> lines;
-    std::string line, word;
-    auto flushWord = [&]() {
-        if (word.empty()) return;
-        std::string test = line.empty() ? word : line + " " + word;
-        if (!line.empty() && al_get_text_width(f, test.c_str()) > maxW) {
-            lines.push_back(line);
-            line = word;
-        } else {
-            line = test;
-        }
-        word.clear();
-    };
-    for (char ch : s) {
-        if (ch == ' ') flushWord();
-        else if (ch == '\n') { flushWord(); lines.push_back(line); line.clear(); }
-        else word += ch;
-    }
-    flushWord();
-    lines.push_back(line);
+// UTF-8：一個字元佔幾個位元組（中文字是 3 個）
+static size_t utf8Len(unsigned char lead) { return lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : lead >= 0xC0 ? 2 : 1; }
 
-    // 依照可見字元數逐行畫出
-    int remaining = (int)visible.size();
+// 自動換行，回傳每一行在原字串裡的範圍 [start, end)。
+// 英文以「單字」為單位（不能從單字中間切開）；中文沒有空白，所以每個字都可以換行。
+struct LineRange { size_t start, end; };
+static std::vector<LineRange> splitLines(ALLEGRO_FONT* f, float maxW, const std::string& s) {
+    std::vector<LineRange> lines;
+    size_t lineStart = 0, lineEnd = 0;
+    bool lineEmpty = true;
+    size_t i = 0;
+    while (i < s.size()) {
+        unsigned char ch = s[i];
+        if (ch == '\n') {
+            lines.push_back(lineEmpty ? LineRange{i, i} : LineRange{lineStart, lineEnd});
+            lineEmpty = true;
+            i++;
+            continue;
+        }
+        if (ch == ' ') { i++; continue; }
+        // 找出下一個「詞」：英文一路到空白或中文字為止；中文一個字就是一個詞
+        size_t j = i;
+        if (ch >= 0x80) j = std::min(s.size(), i + utf8Len(ch));
+        else while (j < s.size() && s[j] != ' ' && s[j] != '\n' && (unsigned char)s[j] < 0x80) j++;
+        // 中文標點（。，、！？：；）」）不能放在行首：一律黏在上一行後面
+        static const std::string noLineStart = "。，、！？：；）」』…";
+        bool punct = ch >= 0x80 && noLineStart.find(s.substr(i, j - i)) != std::string::npos;
+        if (lineEmpty) {
+            lineStart = i;
+            lineEnd = j;
+            lineEmpty = false;
+        } else if (!punct && al_get_text_width(f, s.substr(lineStart, j - lineStart).c_str()) > maxW) {
+            lines.push_back({lineStart, lineEnd});   // 放不下了，換到下一行
+            lineStart = i;
+            lineEnd = j;
+        } else {
+            lineEnd = j;
+        }
+        i = j;
+    }
+    if (!lineEmpty || lines.empty()) lines.push_back(lineEmpty ? LineRange{s.size(), s.size()} : LineRange{lineStart, lineEnd});
+    return lines;
+}
+
+int lineCount(ALLEGRO_FONT* f, float maxW, const std::string& s) { return (int)splitLines(f, maxW, tr(s)).size(); }
+
+// 自動換行。maxChars >= 0 時只畫前 maxChars 個位元組（對話框的打字機效果）
+void wrapped(ALLEGRO_FONT* f, ALLEGRO_COLOR c, float x, float y, float maxW, float lineH,
+             const std::string& raw, int maxChars) {
+    std::string s = tr(raw);
+    size_t visible = (maxChars >= 0 && maxChars < (int)s.size()) ? (size_t)maxChars : s.size();
+    // 先用完整字串決定斷行位置，打字時文字才不會跳行
     float cy = y;
-    for (const std::string& l : lines) {
-        if (remaining <= 0) break;
-        std::string part = l.substr(0, std::min((int)l.size(), remaining));
-        al_draw_text(f, c, x, cy, 0, part.c_str());
-        remaining -= (int)l.size() + 1;  // +1 是斷行時吃掉的空白或換行
+    for (const LineRange& l : splitLines(f, maxW, s)) {
+        if (visible <= l.start && visible < s.size()) break;
+        size_t e = std::min(l.end, visible);
+        while (e > l.start && e < s.size() && ((unsigned char)s[e] & 0xC0) == 0x80) e--;   // 不要切在中文字中間
+        al_draw_text(f, c, x, cy, 0, s.substr(l.start, e - l.start).c_str());
         cy += lineH;
     }
 }
@@ -106,6 +132,18 @@ void sprite(ALLEGRO_BITMAP* sheet, int sx, int sy, int sw, int sh, float x, floa
     if (!sheet) return;
     al_draw_tinted_scaled_bitmap(sheet, tint, sx, sy, sw, sh, x, y, sw * scale, sh * scale,
                                  flip ? ALLEGRO_FLIP_HORIZONTAL : 0);
+}
+
+void cell(ALLEGRO_BITMAP* atlas, int cellSize, int col, int row, float x, float footY, float scale,
+          bool flip, ALLEGRO_COLOR tint) {
+    if (!atlas) return;
+    float s = cellSize * scale;
+    al_draw_tinted_scaled_bitmap(atlas, tint, col * cellSize, row * cellSize, cellSize, cellSize, x - s / 2,
+                                 footY - s, s, s, flip ? ALLEGRO_FLIP_HORIZONTAL : 0);
+}
+
+void hero(ALLEGRO_BITMAP* sheet, int frame, float x, float footY, bool flip, ALLEGRO_COLOR tint, float scale) {
+    cell(sheet, 32, frame, 0, x, footY, scale, flip, tint);
 }
 
 void glow(ALLEGRO_BITMAP* tex, float x, float y, float size, ALLEGRO_COLOR c, float angle) {

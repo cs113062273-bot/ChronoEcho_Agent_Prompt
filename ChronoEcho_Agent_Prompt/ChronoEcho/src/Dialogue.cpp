@@ -185,6 +185,29 @@ std::vector<std::string> introStory() {
     };
 }
 
+std::vector<DialogLine> bossLastWords(int bossKind) {
+    switch (bossKind) {
+    case 0:  // The Warden
+        return {
+            L("The Warden", "", "THE GATE... STAYS... SHUT. THAT WAS... MY ONLY ORDER."),
+            L(YOU, "hero", "Your order expired a long time ago. You can rest now."),
+            L(IRIS, "iris", "The city's time anchor is turning again. Well done, Mender. Come home when you're ready."),
+        };
+    case 1:  // The Paradox
+        return {
+            L("The Paradox", "", "IN THE OTHER TIMELINE... YOU LOST. I SAW IT."),
+            L(YOU, "hero", "Then that timeline needed a better Echo."),
+            L(IRIS, "iris", "The lab's anchor is stable. Two down. I can feel the Foundry waking up."),
+        };
+    default:  // The Forge Warden
+        return {
+            L("The Forge Warden", "", "I WAS REBUILT... TO BURN FOREVER. WHY... IS IT GETTING COLD?"),
+            L(YOU, "hero", "Because the fire is finally allowed to go out."),
+            L(IRIS, "iris", "Only the Core remains. Whatever waits there, we face it together."),
+        };
+    }
+}
+
 std::vector<DialogLine> chronosFinalWords() {
     return {
         L("Chronos", "", "WHY... DO YOU PERSIST. I OFFERED YOU AN HOUR THAT WOULD NEVER END."),

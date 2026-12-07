@@ -24,6 +24,25 @@ Claude Code **沒有**高品質的圖片生成能力，所以下面這些原創�
 
 > AI 生成美術是否符合課程規定，**還沒有經過助教確認**。生成前建議先問助教，並保留每次生成的對話紀錄。
 
+## 目前進度（2026-11-29）
+
+所有批次（A–F）都已生成並整合，原圖照 ID 放在 `assets_src/generated/`（對照表見 ASSET_MANIFEST.md 1.1）。
+實際收到的圖比下面的 Prompt 更豐富：Boss 和遺物是多格動畫表，另外還多了時間錨（ART-60，用在存檔點）和古書（ART-61，用在告示牌）。
+後製工具已改成「從大圖裁出每一格、對齊後排成格子圖」，不再假設 ChatGPT 輸出精確的像素格。
+
+| 批次 | 狀態 | 說明 |
+|---|---|---|
+| A 主角、背景、Logo | `INTEGRATED` | ART-00 只當參考 |
+| B Boss | `INTEGRATED` | 3 張動作表＋批次 G 的熔爐守衛（ART-13）與悖論召喚補圖 |
+| C 立繪 8 張 | `INTEGRATED` | |
+| D 劇情 CG 7 張 | `INTEGRATED` | |
+| E 遺物 12 個 | `INTEGRATED` | 00 的動畫表和 06 的特效在批次 G 補齊 |
+| F NPC | `INTEGRATED` | |
+
+`INTEGRATED` = 已放進遊戲並用截圖、逐格預覽檢查過。還沒有人實際遊玩驗收，所以都還不是 `VERIFIED`。
+
+> 下面保留當初的生成 Prompt 作為紀錄（之後要補圖或重生成時可以直接使用）。
+
 ---
 
 ## 0. 共同風格說明（每個批次的對話開頭都先貼這段）
@@ -69,7 +88,7 @@ digital art, but must use the same palette, characters and mood.
 | 輸出 | 1 張，1536 × 1024，背景可以是純色 |
 | 暫存路徑 | `assets_src/generated/ART-00_hero_concept.png` |
 | 最終路徑 | 不放進遊戲 |
-| 狀態 | `NEEDS_GENERATION` |
+| 狀態 | `INTEGRATED` |
 
 ```text
 Character design sheet for the hero of CHRONO ECHO, called "the Time Mender".
@@ -101,7 +120,7 @@ plus a close-up of the face/visor and the saber. Clean flat colors, consistent p
 | 後製 | 縮成 1/8（nearest-neighbor）變成 192 × 16，限制在 16 色以內，檢查每格不超出 16 × 16 |
 | 最終路徑 | `assets/sprites/hero.png`（直接覆蓋暫時圖，程式不用改） |
 | 驗收 | 遊戲中走路沒有抖動、腳底對齊影子、翻轉後看起來正常、殘影的青色染色清楚 |
-| 狀態 | `NEEDS_GENERATION` |
+| 狀態 | `INTEGRATED` |
 
 ```text
 Pixel-art sprite sheet of the Time Mender (use the attached character sheet; identical design and colors).
@@ -129,7 +148,7 @@ Crisp pixel art, 1-pixel outline #141a24, max 16 colors, no anti-aliasing.
 | 暫存路徑 | `assets_src/generated/ART-02_menu_bg.png` |
 | 最終路徑 | `assets/ui/menu_bg.png` |
 | 驗收 | 文字清楚好讀，畫面不會太亮，緩慢平移時邊緣不露黑 |
-| 狀態 | `NEEDS_GENERATION` |
+| 狀態 | `INTEGRATED` |
 
 ```text
 Wide key art background for the title screen of CHRONO ECHO, 1920x1080, painterly digital art
@@ -153,7 +172,7 @@ Melancholic but hopeful mood.
 | 暫存路徑 | `assets_src/generated/ART-03_logo.png` |
 | 最終路徑 | `assets/ui/logo.png` |
 | 驗收 | 縮小到 560 px 寬仍然清楚；邊緣沒有白邊 |
-| 狀態 | `NEEDS_GENERATION` |
+| 狀態 | `INTEGRATED` |
 
 ```text
 Game logo text "CHRONO ECHO" on a fully transparent background, 1600x600.
@@ -171,7 +190,7 @@ no extra decorations, crisp edges suitable for downscaling.
 三隻 Boss 共用的格式：
 - 單張待機圖，**面向右**，透明背景。
 - 程式把圖片縮放到固定高度：守衛 56 世界像素、Chronos 80 世界像素（螢幕上大約 168 和 240 px），並依面向翻轉。
-- 熔爐守衛（第 3 章 Boss）共用 ART-10，程式會自動染成橘紅色。
+- 熔爐守衛（第 3 章 Boss）後來在批次 G 補了獨立造型 ART-13。
 
 ### ART-10　The Warden（第 1 章 Boss）
 
@@ -182,7 +201,7 @@ no extra decorations, crisp edges suitable for downscaling.
 | 最終路徑 | `assets/sprites/boss_warden.png`（後製會縮成 64 × 64） |
 | 程式 | `Boss::draw`，會自動載入 |
 | 驗收 | 和 16 px 的主角站在一起時，比例像巨大的機械獄卒；砸地與衝撞時看得出輪廓 |
-| 狀態 | `NEEDS_GENERATION` |
+| 狀態 | `INTEGRATED` |
 
 ```text
 Pixel-art boss sprite, "THE WARDEN — Iron Jailer of the Silent City".
@@ -201,7 +220,7 @@ padlock hanging from its waist. Facing RIGHT, top-down 3/4 view, standing idle, 
 | 暫存路徑 | `assets_src/generated/ART-11_boss_paradox.png` |
 | 最終路徑 | `assets/sprites/boss_paradox.png` |
 | 驗收 | 浮空感明確；有護盾時紫色泡泡疊上去仍然清楚 |
-| 狀態 | `NEEDS_GENERATION` |
+| 狀態 | `INTEGRATED` |
 
 ```text
 Pixel-art boss sprite, "THE PARADOX — Eye of the Forbidden Lab".
@@ -221,7 +240,7 @@ Floating (no feet), facing RIGHT, top-down 3/4 view, centered.
 | 暫存路徑 | `assets_src/generated/ART-12_boss_chronos.png` |
 | 最終路徑 | `assets/sprites/boss_chronos.png` |
 | 驗收 | 金色、青色和背後旋轉的時鐘紋章搭配起來不會糊在一起；三個階段都看得清楚 |
-| 狀態 | `NEEDS_GENERATION` |
+| 狀態 | `INTEGRATED` |
 
 ```text
 Pixel-art final boss sprite, "CHRONOS — Sovereign of the Shattered Hour".
@@ -243,7 +262,7 @@ Floating slightly, facing RIGHT, top-down 3/4 view, centered, majestic and sad.
 - 主角立繪也會縮小成 88 px，當作 HUD 頭像。
 - 暫存路徑：`assets_src/generated/ART-2x_portrait_<id>.png`
 - 最終路徑：`assets/portraits/<id>.png`
-- 狀態：全部 `NEEDS_GENERATION`
+- 狀態：全部 `INTEGRATED`
 
 每張都用這個開頭：
 ```text
@@ -274,7 +293,7 @@ No text, no frame, no background.
 - **下方 1/3 畫面保持較暗、簡單**，因為那裡會蓋上劇情文字框。
 - 暫存路徑：`assets_src/generated/ART-3x_<name>.png`
 - 最終路徑：`assets/cg/<name>.png`
-- 狀態：全部 `NEEDS_GENERATION`
+- 狀態：全部 `INTEGRATED`
 
 每張都用這個開頭：
 ```text
@@ -307,7 +326,7 @@ No text.
 | 後製 | `process_generated.py` 會把每張縮成 32 × 32，橫向拼成 384 × 32 |
 | 最終路徑 | `assets/ui/relics.png` |
 | 驗收 | 在 34 px 的圓形底框中看得出是什麼東西；12 個圖示色調要統一 |
-| 狀態 | `NEEDS_GENERATION` |
+| 狀態 | `INTEGRATED` |
 
 每張都用這個開頭：
 ```text
@@ -344,7 +363,7 @@ No text, no frame.
 | 列的順序 | iris、kai、mina、researcher、worker、watcher |
 | 暫存路徑 | `assets_src/generated/ART-50_npcs.png` |
 | 最終路徑 | `assets/sprites/npcs.png`（後製縮成 32 × 96） |
-| 狀態 | `NEEDS_GENERATION` |
+| 狀態 | `INTEGRATED` |
 
 ```text
 Pixel-art NPC sprite sheet for CHRONO ECHO, matching the hero sprite style exactly.
@@ -358,6 +377,95 @@ Crisp pixel art, 1-pixel outline #141a24, max 16 colors each.
 ```
 
 ---
+
+## 批次 G：補圖（第二批，2026-11-29）
+
+| ID | 檔名 | 用途 | 參考圖（一起上傳） | 狀態 |
+|---|---|---|---|---|
+| ART-13 | `ART-13.png` | 熔爐守衛獨立造型（版面和 ART-10 完全相同，可以沿用裁切設定） | `ART-10.png` | `INTEGRATED` |
+| ART-11 | `ART-11_cast.png` | 悖論之眼召喚動作（身體大小必須和待機格一致） | `ART-11.png` | `INTEGRATED` |
+| ART-40_relic_00 | `ART-40_relic_00.png` | Echo Battery 完整動畫表（取代單張圖示） | `ART-40_relic_00.png`（現有圖示） | `INTEGRATED` |
+| ART-40_relic_06 | `ART-40_relic_06_vfx.png` | Quantum Lens 獨立特效列 | `ART-40_relic_06.png` | `INTEGRATED` |
+
+每段 Prompt 獨立貼給 ChatGPT，並附上「參考圖」欄的圖片。
+
+### ART-13 — The Forge Warden
+
+```text
+Pixel-art boss sprite sheet for CHRONO ECHO: THE FORGE WARDEN, "Rebuilt in Fire".
+Use the attached Warden sheet as the EXACT layout, scale and pose reference: the same hulking
+armored golem skeleton, same proportions, same camera (top-down 3/4, facing RIGHT), same frame size,
+same pixel density and the same grid of 7 columns x 4 rows in the same order:
+Row 1: 4 idle breathing frames, then 3 walking frames.
+Row 2: 2 walking frames, chest-furnace glowing (charge), arm pulled back (wind-up), fist raised high,
+crouch, ground slam with short spikes of molten light at the fists.
+Row 3: leaning forward (dash warning), 2 dash frames with short orange speed streaks behind,
+3 stomp frames with a glowing ring of magma cracks at the feet.
+Row 4: hurt recoil, 2 stunned frames (small dizzy sparks above the head), 4 collapse frames ending
+as a pile of cooling armor plates.
+NEW DESIGN (do not simply recolor): heat-blackened iron plates riveted over the old Warden armor,
+glowing orange-yellow molten seams, a furnace grille in the chest with visible fire inside,
+two short smokestack vents on the shoulders leaking embers, magma-glowing knuckles, a cracked
+crucible hanging where the Warden's padlock was. Palette: charcoal, dark rust, ember orange #FF7A3A,
+molten yellow highlights, dark blue-grey outlines #141a24.
+Each frame fully inside its own cell with clear transparent gutters; effects never cross into
+neighboring cells. True transparent PNG background. No text, labels, grid lines, scenery or shadows
+outside the character. Crisp hard-edged pixel art, stepped shading, top-front light.
+```
+
+### ART-11_cast — The Paradox summoning row
+
+```text
+Pixel-art animation row for CHRONO ECHO: THE PARADOX boss (the floating mechanical eye from the attached sheet).
+ONE horizontal row of 4 summoning frames, evenly spaced, each in an equal-width cell.
+CRITICAL: the boss body (eye, clock-ring crown, floating stone shards, purple spike tail) must be
+EXACTLY the same size, scale, pixel density and design as the idle frames in the attached sheet,
+and at the same height in every frame. Only the effect below it changes. Do not shrink the body
+to make room for the effect.
+Frames: 1) the eye glows brighter and a thin purple beam drops from the tail to a small glowing dot
+on the ground; 2) a small purple clock-face circle appears on the ground; 3) the circle widens with
+short light pillars rising; 4) widest circle with gold Roman-numeral marks and bright pillars.
+Leave enough transparent space under the body for the circle; the circle must stay inside its own cell.
+Facing the viewer/right, top-down 3/4 view. True transparent PNG background, no text, labels,
+grid lines or scenery. Crisp pixel art, dark blue-grey outlines #141a24, purple #B49AEB and pink glow.
+```
+
+### ART-40_relic_00 — Echo Battery
+
+```text
+Pixel-art relic animation sheet for CHRONO ECHO: ECHO BATTERY.
+SUBJECT: match the attached Echo Battery icon exactly (same cylinder shape, dark blue-grey metal caps,
+gold trim, teal glowing glass with a double-arrow loop symbol). Keep its scale and center identical
+in every frame.
+Row 1: 6 idle frames; the first frame is a clean, complete inventory icon. The teal core pulses slowly
+and the double-arrow symbol rotates a little each frame. Only the glow and symbol move.
+Row 2: 6 activation frames: energy fills the glass in stepped levels from bottom to top, flashes
+at the peak, then settles.
+Row 3: 8 standalone VFX frames WITHOUT the battery: a teal recharge pulse ring that appears,
+expands, peaks and fades, with a double-arrow light trace and small teal energy motes dissipating.
+Each frame fully inside its own region with generous transparent gutters, including its glow.
+True transparent PNG background. No text, labels, grid lines, card borders, checkerboard or background
+fill. No sword, clock face or hourglass. Crisp pixel art, stepped shading, dark blue-grey outlines
+#141a24, teal #78F4DF accents, readable at 32x32.
+```
+
+### ART-40_relic_06_vfx — Quantum Lens effect
+
+```text
+Pixel-art VFX row for CHRONO ECHO: QUANTUM LENS (a sci-fi brass monocle lens, see the attached sheet
+for color and style only).
+ONE horizontal row of 8 standalone effect frames, evenly spaced, WITHOUT the lens body:
+a focusing scan effect that appears, peaks and fades.
+Frames: 1) a tiny cyan point; 2) a small crosshair ring; 3-4) two or three concentric scan rings
+expanding, with thin rotating tick marks; 5) peak: bright cyan focus flash with a narrow
+four-point optical glint; 6-7) rings break into short arc fragments drifting outward;
+8) a few fading cyan pixels.
+Keep every frame centered on the same point. Each frame fully inside its own cell with generous
+transparent gutters. True transparent PNG background. No Roman numerals, clock hands, sword slash,
+text, labels, grid lines or scenery. Crisp pixel art, cyan #6FE8FF and soft violet highlights,
+dark blue-grey outlines #141a24 where needed.
+```
+
 
 ## 一次交接用的完整指令（直接貼給 ChatGPT）
 

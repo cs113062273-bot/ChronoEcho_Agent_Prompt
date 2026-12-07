@@ -15,7 +15,7 @@ class PlayScene;
 // ============================================================
 class ShotTour {
 public:
-    explicit ShotTour(Game& g);
+    ShotTour(Game& g, bool chinese);   // chinese = true 時切成繁體中文，截圖檔名加 zh_
     ~ShotTour();
     void update();   // 每個邏輯影格呼叫一次（在場景 update 之前）
 
@@ -32,10 +32,12 @@ private:
     void fightNearest();
     void moveNearEnemy();
     void killBoss();                   // 直接打倒 Boss，用來檢查「打倒 Boss 之後」的流程
+    void readySkills();                // 補滿能量、清除技能冷卻
     void key(int keycode);             // 模擬按一下鍵盤
     void mouseButton(bool down);
 
     Game& game;
+    std::string prefix;   // 截圖檔名前綴（中文版是 "zh_"）
     std::vector<Step> steps;
     size_t index = 0;
     int timer = 0;

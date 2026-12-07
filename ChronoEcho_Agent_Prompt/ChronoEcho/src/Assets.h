@@ -24,6 +24,8 @@ public:
     ALLEGRO_FONT* large = nullptr;   // 大標題
     ALLEGRO_FONT* title = nullptr;   // Logo 英文字
     ALLEGRO_FONT* number = nullptr;  // 數字、HUD
+    ALLEGRO_FONT* titleCjk = nullptr;   // Oxanium 沒有中文字：缺字時改用這兩個 Cubic 字型（fallback）
+    ALLEGRO_FONT* numberCjk = nullptr;
 
 private:
     bool loadBitmap(const std::string& name, bool required);

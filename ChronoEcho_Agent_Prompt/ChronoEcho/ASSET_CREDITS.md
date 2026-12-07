@@ -13,10 +13,9 @@
 |---|---|---|---|---|---|---|
 | SciFi Dungeon Tileset（地板、牆、機關、寶箱、敵人、武器、道具圖示） | Thetra00 | https://thetra00.itch.io/scifi-dungeontileset-thretra00 | CC0 | 2026-11-28 | 沒有修改原圖。程式依座標裁切，部分以 tint 染色。原檔備份在 `assets_src/scifi_tileset_original.png` | `assets/sprites/tileset.png` |
 | Particle Pack（光暈、環、斬擊、火花、星星、煙、符文等 12 張） | Kenney | https://kenney.nl/assets/particle-pack | CC0 | 2026-11-28 | `tools/prepare_assets.py` 以 LANCZOS 縮成 64 或 128 px，並改成有意義的檔名 | `assets/fx/*.png` |
-| 主角 Time Mender、6 位 NPC 的點陣圖 | 本專案原創（由 `tools/make_characters.py` 逐像素繪製） | — | 本專案 | 2026-11-28 | — | `assets/sprites/hero.png`, `assets/sprites/npcs.png` |
+| 主角、NPC、3 隻 Boss 的動畫、12 個遺物（圖示＋特效）、時間錨、古書、8 張立繪、7 張劇情 CG、主選單背景、Logo | 本專案使用者用 ChatGPT 生成（Prompt 見 ASSET_REQUESTS.md；模型版本：請填寫） | — | 本專案原創（AI 生成，是否允許需問助教） | 2026-11-28 ~ 2026-11-29 | 原圖不修改，存在 `assets_src/generated/`。`tools/process_generated.py` 去除半透明背景、裁出每一格、等比例縮小、對齊腳底後排成格子圖；插畫只做縮放 | `assets/sprites/`、`assets/ui/`、`assets/fx/relic_vfx.png`、`assets/portraits/`、`assets/cg/` |
 
-> 主角與 NPC 是**暫時素材（Placeholder）**：原創，但屬於程序化繪製，不算最終美術。
-> 正式版的生成需求寫在 [ASSET_REQUESTS.md](ASSET_REQUESTS.md)（ART-01、ART-04）。
+> 舊的程序化主角與 NPC（`tools/make_characters.py` 產生）已不再使用，備份在 `assets_src/placeholder/`。
 
 ## 2. 音樂（全部經 ffmpeg `loudnorm` 標準化音量，轉成 44.1kHz OGG）
 
@@ -58,13 +57,15 @@
 | 檔案 | 用途 |
 |---|---|
 | `tools/prepare_assets.py` | 複製、改名、縮放粒子貼圖，並標準化配樂音量 |
-| `tools/make_characters.py` | 產生原創主角與 NPC 的暫時點陣圖 |
+| `tools/make_characters.py` | 產生舊的暫時主角與 NPC（已不使用，保留作紀錄） |
+| `tools/process_generated.py` | 把 ChatGPT 原圖裁切、對齊、排成遊戲用的格子圖 |
 | `tools/make_maps.py` | 產生 9 張文字地圖，並用 BFS 驗證每張都能走到出口 |
 
-## 6. 待生成的素材
+## 6. AI 生成素材的紀錄
 
-Boss 正式圖、角色立繪、主選單背景、Logo、劇情 CG 和遺物圖示都還沒有。
-它們的完整生成 Prompt 寫在 [ASSET_REQUESTS.md](ASSET_REQUESTS.md)，狀態是 `NEEDS_GENERATION`。
-如果之後用 ChatGPT 生成圖片，請在這份文件加上：生成工具、日期、Prompt ID，以及後製方式。
+- 生成工具：ChatGPT（由使用者操作；對話紀錄請自行保留，作為來源證明）。
+- 生成日期：2026-11-28 ~ 2026-11-29（依原圖檔案日期）。
+- Prompt：ASSET_REQUESTS.md（每張圖都有 ID），部分圖是使用者在生成過程中保留的額外版本（ART-60、ART-61）。
+- 後製：`python tools/process_generated.py`（見檔案開頭說明），可重複執行。
 
 > AI 生成美術是否符合課程規定，**還在等助教確認**，不能當成已核准。

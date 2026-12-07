@@ -43,6 +43,7 @@ bool World::loadMap(const std::string& name, int spawnTx, int spawnTy) {
     time = 0;
     riftTimer = 0;
     rewindUsed = false;
+    for (float& t : relicFxReady) t = 0;
     bossFight = false;
     tookDamageInBoss = false;
 
@@ -130,6 +131,17 @@ void World::update(float dt) {
     for (size_t i = 0; i < echoes.size(); i++) echoes[i]->update(*this, dt);
     for (size_t i = 0; i < enemies.size(); i++) enemies[i]->update(*this, dt);
     if (boss) boss->update(*this, dt);
+
+    // 主角和敵人（含訓練假人）的身體不能重疊：重疊時把主角往外推。
+    // 衝刺中可以穿過去（Thorn Matrix 遺物就是衝刺穿過敵人造成傷害）
+    if (!player.isDashing() && !player.isDead()) {
+        for (auto& e : enemies) {
+            if (!e->alive) continue;
+            float dx = player.x - e->x, dy = player.y - e->y, d = std::sqrt(dx * dx + dy * dy);
+            float minD = player.radius + e->radius;
+            if (d < minD && d > 0.01f) player.moveBy(map, dx / d * (minD - d), dy / d * (minD - d), false);
+        }
+    }
     for (Npc& n : npcs) n.update(*this, dt);
     for (Chest& c : chests) c.update(*this, dt);
     for (Projectile& p : projectiles) p.update(*this, dt);
@@ -173,7 +185,10 @@ void World::updateCamera(float dt, bool snap) {
     if (boss && boss->alive) {
         // 取兩者中點，但限制偏移量，保證主角不會跑出畫面
         tx += std::clamp((boss->x - player.x) * 0.5f, -cfg::VIEW_W / 2.0f + 60, cfg::VIEW_W / 2.0f - 60);
-        ty += std::clamp((boss->y - 30 - player.y) * 0.5f, -cfg::VIEW_H / 2.0f + 60, cfg::VIEW_H / 2.0f - 60);
+        // 用 Boss 身體的中心（浮空 Boss 比較高）；上下最多偏 72 px，主角才不會被技能列擋住
+        bool floating = boss->kind == BOSS_PARADOX || boss->kind == BOSS_CHRONOS;
+        float bossMid = boss->y - (floating ? 45.0f : 28.0f);
+        ty += std::clamp((bossMid - player.y) * 0.5f, -cfg::VIEW_H / 2.0f + 48, cfg::VIEW_H / 2.0f - 48);
     }
     float mapW = (float)map.w * cfg::TILE, mapH = (float)map.h * cfg::TILE;
     tx = mapW < cfg::VIEW_W ? (mapW - cfg::VIEW_W) / 2 : std::clamp(tx, 0.0f, mapW - cfg::VIEW_W);
@@ -262,6 +277,7 @@ void World::updatePickups(float dt) {
             if (p.kind == PICK_SHARD) {
                 int amount = d.relics[RELIC_CHRONO_MAGNET] ? (int)std::ceil(p.amount * 1.25f) : p.amount;
                 d.shards += amount;
+                if (d.relics[RELIC_CHRONO_MAGNET]) relicFx(RELIC_CHRONO_MAGNET, player.x, player.centerY() + 6, 26, false, 0.7f);
                 progress().stats.shardsEarned += amount;
                 game.audio.play("shard", 0.35f, 1.0f + frand(0, 0.3f));
             } else if (p.kind == PICK_HEAL) {
@@ -396,7 +412,12 @@ void World::findInteraction() {
         }
         break;
     }
-    case 2: request(REQ_SAVE); break;
+    case 2:
+        // 時間錨啟動動畫（props.png 第 1 列），疊加在原本的時間錨上
+        fx.sprite({"sprites/props", cfg::PROP_CELL, 1, 6, tileCenter(interactA), interactB * (float)cfg::TILE + 15,
+                   cfg::SPRITE_SCALE, false, true, 0.9f, 0.9f, al_map_rgb(255, 255, 255)});
+        request(REQ_SAVE);
+        break;
     case 3: request(REQ_TIMEGATE); break;
     case 4: {
         // 找出這是第幾個告示牌（由上到下、由左到右）
@@ -454,6 +475,10 @@ void World::weaponAttack(float x, float y, float aim, int weapon, int combo, boo
                  combo == 1);
         game.audio.play("swing", vol, 1.1f + combo * 0.12f);
         if (finisher && !fromEcho) fx.shake(2);
+        if (fromEcho && player.data->relics[RELIC_PHANTOM_BLADE])
+            relicFx(RELIC_PHANTOM_BLADE, x + std::cos(aim) * 14, y + std::sin(aim) * 10, 36, std::cos(aim) < 0);
+        if (!fromEcho && player.data->relics[RELIC_BLOODLESS_CORE] && player.data->hp < player.data->maxHp * 0.35f)
+            relicFx(RELIC_BLOODLESS_CORE, player.x, player.centerY(), 34, false, 0.8f);
     } else if (weapon == WEAPON_GUN) {
         bool lens = player.data->relics[RELIC_QUANTUM_LENS];
         float range = wi.range * (lens ? 1.6f : 1.0f);
@@ -463,6 +488,8 @@ void World::weaponAttack(float x, float y, float aim, int weapon, int combo, boo
         p.pierce = lens;
         p.fromEcho = fromEcho;
         spawnProjectile(p);
+        if (lens && !fromEcho)   // Quantum Lens：槍口的瞄準掃描光
+            relicFx(RELIC_QUANTUM_LENS, x + std::cos(aim) * 14, y + std::sin(aim) * 14, 32, false, 0.3f);
         fx.burst(x + std::cos(aim) * 10, y + std::sin(aim) * 10, 3, draw::hex(color), 40, 1, 0.15f);
         game.audio.play("shoot", vol * 0.8f, 1.0f + frand(0, 0.1f));
     } else {
@@ -559,6 +586,7 @@ void World::dashContact(float x, float y, int dashId) {
         h.srcY = y;
         h.knockback = 80;
         e->takeHit(*this, h);
+        relicFx(RELIC_THORN_MATRIX, e->x, e->centerY(), 34);
     }
 }
 
@@ -657,6 +685,7 @@ void World::onEnemyKilled(Enemy& e, bool byEcho) {
 
 void World::onBossKilled() {
     Progress& p = progress();
+    boss->spawnDeathAnim(*this);   // 純視覺：Boss 倒下的動畫交給特效系統播放
     p.set(boss->flag());
     p.bossKilled[boss->kind]++;
     bossFight = false;
@@ -673,9 +702,17 @@ void World::onBossKilled() {
     for (Projectile& pr : projectiles)
         if (!pr.fromPlayer) pr.alive = false;
     if (!tookDamageInBoss && p.unlock(ACH_FLAWLESS_BOSS)) request(REQ_BANNER, "Achievement: Untouched");
-    gainExp(120 + 40 * boss->kind);
-    dropLoot(boss->x, boss->y - 10, 120 + 40 * boss->kind, 100);
+    // 經驗、碎片、遺物由 PlayScene::onBossDefeated 直接加入（不用撿、不用選）
     request(REQ_BOSS_DEFEATED, boss->name(), boss->kind);
+}
+
+void World::relicFx(int relic, float x, float y, float size, bool flip, float minGap) {
+    if (relic < 0 || relic >= RELIC_COUNT || time < relicFxReady[relic]) return;
+    relicFxReady[relic] = time + minGap;
+    const int cell = 96;   // relic_vfx.png 每格 96 x 96，每列 8 格
+    float scale = size / cell;
+    fx.sprite({"fx/relic_vfx", cell, relic, 8, x, y + size / 2, scale, flip, true, 0.45f, 0.45f,
+               al_map_rgb(255, 255, 255)});
 }
 
 void World::summonEcho() {
@@ -685,6 +722,7 @@ void World::summonEcho() {
     echoes.push_back(std::make_unique<Echo>(std::move(frames), loops));
     Echo& e = *echoes.back();
     game.audio.play("echo", 0.8f);
+    if (loops > 1) relicFx(RELIC_ECHO_BATTERY, e.x, e.centerY(), 34);   // Echo Battery：充能脈衝
     fx.ring(e.x, e.centerY(), 2, 26, 0.4f, draw::hex(draw::TIME), 3);
     fx.burst(e.x, e.centerY(), 20, draw::hex(draw::TIME), 60, 1.5f, 0.6f);
     fx.ring(player.x, player.centerY(), 2, 18, 0.3f, draw::hex(draw::TIME), 2);

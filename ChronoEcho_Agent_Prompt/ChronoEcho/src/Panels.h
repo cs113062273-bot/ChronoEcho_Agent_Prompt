@@ -24,7 +24,7 @@ public:
 // NPC 對話：打字機效果、立繪
 class DialogPanel : public Panel {
 public:
-    DialogPanel(Conversation c, std::string npcId) : convo(std::move(c)), npc(std::move(npcId)) {}
+    DialogPanel(Conversation c, std::string npcId);
     bool update(PlayScene& s) override;
     void draw(PlayScene& s) override;
 

@@ -7,7 +7,9 @@
 #include <fstream>
 #include <queue>
 #include <string>
+#include "BossFrames.h"
 #include "EchoRecorder.h"
+#include "Lang.h"
 #include "Progress.h"
 #include "TileMap.h"
 
@@ -179,8 +181,61 @@ static void testSaveLoad() {
     s.fullscreen = true;
     CHECK(s.save(path));
     Settings t;
-    CHECK(t.load(path) && t.musicVolume == 0.25f && t.fullscreen);
+    CHECK(t.load(path) && t.musicVolume == 0.25f && t.fullscreen && t.language == 0);
     std::remove(path);
+
+    // 語言設定會存檔；舊版設定檔（沒有語言欄）讀進來維持英文
+    s.language = 1;
+    CHECK(s.save(path));
+    Settings u;
+    CHECK(u.load(path) && u.language == 1);
+    {
+        std::ofstream old(path);
+        old << "0.5 0.5 1 0\n";
+    }
+    Settings v;
+    v.language = 1;
+    CHECK(v.load(path) && v.language == 0 && v.musicVolume == 0.5f);
+    std::remove(path);
+}
+
+// ---------------- 語言：查表、數字模板、找不到時顯示英文 ----------------
+static void testLanguage() {
+    section("Language");
+    int n = loadTranslations("assets/lang/zh_TW.txt");
+    if (n == 0) std::printf("  cannot read assets/lang/zh_TW.txt\n");
+    CHECK(n > 400);
+
+    setLanguage(LANG_EN);
+    CHECK(tr("New Game") == "New Game");                 // 英文模式原樣回傳
+    setLanguage(LANG_ZH);
+    CHECK(tr("New Game") == "新遊戲");                   // 整句查表
+    CHECK(tr("LV 7") == "等級 7");                        // 數字模板
+    CHECK(tr("Carrying: 2 / 9") == "持有：2 / 9");       // 兩個數字依序填回
+    CHECK(tr("Attack +3.2") == "攻擊力 +3.2");          // 小數也算一個數字
+    CHECK(tr("Not in the table 123") == "Not in the table 123");   // 找不到就顯示英文
+    CHECK(tr("") == "");
+    CHECK(tr("Relic: Thorn Matrix") == "遺物：荊棘矩陣");
+    setLanguage(99);                                     // 不合法的值當成英文
+    CHECK(language() == LANG_EN);
+
+    // 翻譯檔本身：每一行都有中文，而且 {} 的數量和英文一樣（不然數字會填錯）
+    std::ifstream in("assets/lang/zh_TW.txt");
+    std::string line;
+    int bad = 0;
+    while (std::getline(in, line)) {
+        if (line.empty() || line[0] == '#') continue;
+        size_t tab = line.find('\t');
+        if (tab == std::string::npos || tab + 1 >= line.size()) { bad++; continue; }
+        auto count = [](const std::string& s) {
+            int c = 0;
+            for (size_t i = 0; (i = s.find("{}", i)) != std::string::npos; i += 2) c++;
+            return c;
+        };
+        if (count(line.substr(0, tab)) != count(line.substr(tab + 1))) bad++;
+    }
+    CHECK(bad == 0);
+    setLanguage(LANG_EN);
 }
 
 // ---------------- 地圖：碰撞、機關、BFS ----------------
@@ -285,6 +340,56 @@ static void testRealMaps() {
     }
 }
 
+// ---------------- 格子圖：圖片大小要和程式假設的格數一致（避免畫到格子外面）----------------
+// PNG 檔頭第 16~23 byte 是寬和高（大端序），不需要 Allegro 就能讀
+static bool pngSize(const char* path, int& w, int& h) {
+    std::ifstream f(path, std::ios::binary);
+    unsigned char b[24];
+    if (!f.read((char*)b, 24)) return false;
+    w = (b[16] << 24) | (b[17] << 16) | (b[18] << 8) | b[19];
+    h = (b[20] << 24) | (b[21] << 16) | (b[22] << 8) | b[23];
+    return true;
+}
+
+static void testAtlases() {
+    section("Sprite atlases");
+    struct Sheet { const char* path; int cell, cols, rows; };
+    const Sheet sheets[] = {
+        {"assets/sprites/hero.png", 32, 12, 1},      // 主角 12 格
+        {"assets/sprites/npcs.png", 32, 2, 6},       // 6 位 NPC，每位 2 格
+        {"assets/sprites/props.png", 48, 6, 3},      // 時間錨待機、啟動、古書
+        {"assets/ui/relics.png", 64, 6, 12},         // 12 個遺物，每個 6 格待機
+        {"assets/fx/relic_vfx.png", 96, 8, 12},      // 12 列遺物特效，每列 8 格
+    };
+    for (const Sheet& s : sheets) {
+        int w = 0, h = 0;
+        bool ok = pngSize(s.path, w, h);
+        if (!ok) std::printf("  cannot read %s\n", s.path);
+        CHECK(ok);
+        CHECK(w == s.cell * s.cols && h == s.cell * s.rows);
+    }
+    const char* bosses[BOSS_ATLAS_COUNT] = {"assets/sprites/boss_warden.png", "assets/sprites/boss_paradox.png",
+                                            "assets/sprites/boss_chronos.png", "assets/sprites/boss_forge.png"};
+    for (int b = 0; b < BOSS_ATLAS_COUNT; b++) {
+        int w = 0, h = 0;
+        CHECK(pngSize(bosses[b], w, h));
+        CHECK(h == 256 * BA_COUNT);                 // 每個動畫一列
+        for (int a = 0; a < BA_COUNT; a++) {
+            CHECK(BOSS_FRAMES[b][a] >= 1);
+            CHECK(BOSS_FRAMES[b][a] * 256 <= w);    // 最後一格不能超出圖片
+            // 任何時間點算出來的格子都在範圍內（0~5 秒每 0.05 秒檢查一次，算成一項）
+            bool inRange = true;
+            for (float t = 0; t < 5; t += 0.05f) {
+                int f = bossFrame(b, a, t);
+                inRange = inRange && f >= 0 && f < BOSS_FRAMES[b][a];
+            }
+            CHECK(inRange);
+        }
+        CHECK(bossFrame(b, BA_DEATH, 100) == BOSS_FRAMES[b][BA_DEATH] - 1);   // 死亡動畫停在最後一格
+        CHECK(bossFrame(b, BA_IDLE, 0) == 0);
+    }
+}
+
 int main() {
     testEchoRecorder();
     testLevelUp();
@@ -292,6 +397,8 @@ int main() {
     testSaveLoad();
     testTileMap();
     testRealMaps();
+    testAtlases();
+    testLanguage();
     std::printf("\n%d passed, %d failed\n", passed, failed);
     return failed == 0 ? 0 : 1;
 }

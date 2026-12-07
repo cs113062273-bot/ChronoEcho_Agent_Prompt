@@ -22,6 +22,7 @@ struct Conversation {
 Conversation talkTo(const std::string& npcId, Progress& p);
 
 std::vector<std::string> introStory();                 // 開場劇情（逐頁）
+std::vector<DialogLine> bossLastWords(int bossKind);   // 前三隻 Boss 倒下後的對話（Boss 遺言 + 艾莉絲通訊）
 std::vector<DialogLine> chronosFinalWords();           // 最終 Boss 倒下後
 std::vector<std::string> endingStory(bool trueEnding); // 結局文字
 const char* chapterName(int chapter);

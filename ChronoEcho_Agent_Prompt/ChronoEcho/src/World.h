@@ -92,6 +92,9 @@ public:
     void onBossKilled();
     void gainExp(int amount);
     void summonEcho();
+    // 遺物特效（純視覺）：在 (x, y) 播放 fx/relic_vfx.png 的第 relic 列。
+    // minGap = 同一種特效最少間隔幾秒（避免連續觸發時畫面太亂）
+    void relicFx(int relic, float x, float y, float size, bool flip = false, float minGap = 0);
     float enemyTimeScale() const;      // 時間裂解時敵人變慢
     void request(RequestType t, const std::string& text = "", int a = 0, int b = 0);
     Progress& progress();
@@ -118,6 +121,7 @@ public:
     float time = 0;            // 本地圖經過的時間
     float riftTimer = 0;       // 時間裂解剩餘時間
     bool rewindUsed = false;   // 倒帶之心：每張地圖一次
+    float relicFxReady[RELIC_COUNT] = {};   // 每種遺物特效下次可以播放的時間
     bool bossFight = false;
     bool tookDamageInBoss = false;
     bool challenge = false;    // Boss Rush 模式

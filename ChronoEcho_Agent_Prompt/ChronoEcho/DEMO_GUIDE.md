@@ -9,7 +9,7 @@
 ## 1. 開場：乾淨建置（約 1 分鐘）
 
 ```bat
-build.bat test      :: 編譯並跑 332 項單元測試，最後一行應該是 "332 passed, 0 failed"
+build.bat test      :: 編譯並跑 468 項單元測試，最後一行應該是 "468 passed, 0 failed"
 build.bat           :: 編譯遊戲、複製 DLL
 ChronoEcho.exe
 ```
@@ -39,7 +39,7 @@ ChronoEcho.exe
 **去哪看：**
 - 錄製：`src/EchoRecorder.h`
 - 每格記錄：`Player::update`（`src/Player.cpp:28`）
-- 召喚：`World::summonEcho`（`src/World.cpp:681`）
+- 召喚：`World::summonEcho`（`src/World.cpp:708`）
 - 重播：`Echo::update`（`src/Echo.cpp:17`）
 
 **可以這樣回答：**
@@ -101,7 +101,7 @@ ChronoEcho.exe
 ### Q7. Boss 的特殊機制
 
 **去哪看：** `src/Boss.cpp`
-- 階段切換：第 122、135 行
+- 階段切換：第 128、142 行（搜尋 `phase = 2`）
 - 護盾節點：`hitNode`
 - 時間回放彈幕：`updateChronos`
 
@@ -109,6 +109,31 @@ ChronoEcho.exe
 - The Paradox 有護盾，必須在 1 秒內同時打兩個節點才會破盾。
   - 一個人來不及，所以要讓殘影打一個、自己打另一個。這就是時間殘影的核心玩法。
 - Chronos 第 3 階段會記錄自己 2.5 秒前發射的子彈，再以反向的時間回放子彈重新發射一次。
+- 打倒 Boss 後（`PlayScene::onBossDefeated`）：獎勵**當下**就加進存檔並自動存檔，畫面只負責依序顯示。先是勝利音樂和 VICTORY 大字，3 秒後用 `nextStepDelay` 開 Boss 遺言對話，再開獎勵清單。兩個介面都用 `openPanel` 排隊，前一個關掉才會出現下一個。
+
+### Q8. 角色動畫怎麼畫？圖片是怎麼來的？
+
+**去哪看：** `src/Draw.cpp` 的 `draw::cell`、`src/BossFrames.h`、`Boss::pickAnim`、`tools/process_generated.py`
+
+**可以這樣回答：**
+- 圖片是用 ChatGPT 生成的大張動作表（原圖在 `assets_src/generated/`）。生成圖不是精確的像素格，所以我用 Python 工具把每一格裁出來、縮小、對齊腳底，排成「一列一個動作、一格一張畫面」的格子圖。
+- 遊戲裡只需要一個函式 `draw::cell(圖, 格子大小, 第幾格, 第幾列, x, 腳底y, 比例)`。
+- Boss 每一列有幾格寫在 `BossFrames.h`。`bossFrame()` 用「已播放秒數 × 每秒格數」算出第幾格；循環的動作取餘數，不循環的停在最後一格。
+- `pickAnim()` 只**讀**戰鬥狀態（招式編號、暈眩、雷射計時）來決定動畫，**不改**任何戰鬥數值，所以換圖不會影響判定。
+- Boss 死亡動畫交給 Effects 播放：Boss 物件立刻結束（獎勵、存檔照常），畫面上的倒下只是特效，不會重複發獎。
+- 單元測試 `testAtlases` 會讀 PNG 檔頭的寬高，確認每一列的格數不會超出圖片。
+
+### Q9. 中文版怎麼做的？
+
+**去哪看：** `src/Lang.cpp`（`tr`）、`src/Draw.cpp`（`text`、`splitLines`）、`tools/make_zh.py`、`assets/lang/zh_TW.txt`
+
+**可以這樣回答：**
+- 程式裡的字串都還是英文。畫字的函式 `draw::text`、`draw::wrapped` 在畫之前先呼叫 `tr()`，中文模式時查表換成中文；英文模式直接回傳原字串。
+- 對照表是純文字檔，一行一筆：`英文<Tab>中文`。查表用 `std::unordered_map`。找不到的字串就顯示英文，所以漏翻不會當機，只會出現英文。
+- 有數字的句子（例如 `Repair Kit x3`）先把數字換成 `{}` 再查表（`Repair Kit x{}` → `修復包 x{}`），查到後再把數字放回去，所以不用每個數字都翻一次。
+- 中文字型：主要字型 Oxanium 沒有中文字，用 Allegro 的 `al_set_fallback_font` 讓缺字時改用 Cubic 11。
+- 自動換行：英文以單字為單位；中文沒有空白，每個字都可以換行，但「。，！？」這類標點不能放在行首。
+- 語言存在 `settings.txt` 的第 5 個欄位，舊的設定檔沒有這欄就當英文。
 
 ## 4. 現場修改練習（每一題都先練過一次）
 
@@ -116,7 +141,7 @@ ChronoEcho.exe
 
 | # | 題目 | 要改的地方 | 怎麼驗證 |
 |---|---|---|---|
-| 1 | 殘影改成記錄 7 秒 | `src/Config.h:21`：`ECHO_SECONDS = 5` → `7` | HUD 會顯示 `TIMELINE 7s`；`build.bat test` 仍然全過（測試用 `cfg::ECHO_SECONDS` 計算容量） |
+| 1 | 殘影改成記錄 7 秒 | `src/Config.h:28`：`ECHO_SECONDS = 5` → `7` | HUD 會顯示 `TIMELINE 7s`；`build.bat test` 仍然全過（測試用 `cfg::ECHO_SECONDS` 計算容量） |
 | 2 | 主角初始血量改 150 | `src/Progress.h:13`：`maxHp = 100` 改 150，同一個 struct 的 `hp = 100` 也改 150 | 開新遊戲，左上角顯示 150/150。**注意**：`testLevelUp` 的 `q.maxHp == 115` 會失敗，要改成 165（這正好可以示範「讀懂測試失敗」） |
 | 3 | 主角攻擊力／移動速度 | `src/Progress.h:13` 的 `attack`、`speed` | 背包右下角的數值會變 |
 | 4 | 某種敵人的血量、攻擊距離、蓄力時間 | `src/Enemy.cpp` 的 `ENEMY_TABLE`（欄位順序寫在註解） | 進第 1 章觀察 Patrol Unit |
@@ -125,18 +150,22 @@ ChronoEcho.exe
 | 7 | 衝刺冷卻、格擋判定時間 | `src/Config.h` 的 `DASH_COOLDOWN`、`PARRY_WINDOW` | 技能列的冷卻遮罩會變快或變慢 |
 | 8 | 新增一個測試 | `tests/tests.cpp` 的 `testShop` 裡加 `CHECK(...)` | `build.bat test` 的通過數 +1 |
 | 9 | 修好一個故意放的錯誤 | 例如助教把 `EchoRecorder::record` 的 `while (frames.size() > capacity)` 改成 `>=` | 跑測試：`CHECK(rec.size() == 10)` 會顯示 `FAIL tests/tests.cpp:行號`，再根據行號找回原因 |
+| 10 | Boss 待機動畫變快／變慢 | `src/BossFrames.h` 的 `BOSS_ANIM_FPS`：第一個數字（IDLE）從 6 改成 12 | 進 Boss 房，待機的晃動速度變兩倍 |
+| 11 | 主角畫大一點 | `src/Draw.h` 的 `hero()` 預設 `scale = 2.0f / 3.0f` 改成 `0.8f` | 主角變大（碰撞範圍不變，因為碰撞用 `radius`，和圖片無關） |
+| 12 | Boss 變難／變簡單 | `src/Config.h` 的「Boss 難度」四個數字：`BOSS_HP_MUL`（血量）、`BOSS_DAMAGE_TAKEN`（主角受傷倍率）、`BOSS_BREAK_DAMAGE`（破防傷害）、`BOSS_STAGGER_TIME`（撞牆暈眩秒數） | 進 Boss 房，血條長度、受到的傷害數字會變 |
+| 13 | 改一句中文翻譯 | `tools/make_zh.py` 裡的對照表，改完執行 `python tools/make_zh.py` 重新產生 `zh_TW.txt`（不用重新編譯） | 主選單切到繁體中文，看那一句有沒有變 |
 
 ## 5. 怎麼看測試失敗的訊息
 
 ```text
 [Shop]
-  FAIL tests/tests.cpp:97  p.shards == 1000 - itemInfo(ITEM_REPAIR_KIT).price
+  FAIL tests/tests.cpp:100  p.shards == 1000 - itemInfo(ITEM_REPAIR_KIT).price
 ...
-331 passed, 1 failed
+453 passed, 1 failed
 ```
 
 - `[Shop]` 是哪一組測試。
-- `tests.cpp:97` 是哪一行的 `CHECK`。
+- `tests.cpp:100` 是哪一行的 `CHECK`。
 - 後面是不成立的條件原文。
 
 回到那一行，看是程式邏輯錯了，還是你改了數值、測試也要一起更新。
@@ -150,4 +179,4 @@ ChronoEcho.exe
 | 為什麼地圖用文字檔？ | 可以直接打開看懂；`tools/make_maps.py` 產生地圖並用 BFS 驗證可以通關 |
 | 為什麼 TileMap 和 Progress 不依賴 Allegro？ | 這樣才能寫單元測試（測試程式不用開視窗） |
 | 為什麼 World 用 Request 通知 PlayScene，不直接開介面？ | World 只管遊戲規則，UI 由 PlayScene 決定；兩邊不互相糾纏 |
-| `--shots` 是什麼？ | 除錯工具：自動走過所有地圖和介面並截圖，用來確認沒有當機（`src/ShotTour.cpp`，平常遊戲不會用到） |
+| `--shots` 是什麼？ | 除錯工具：自動走過所有地圖和介面並截圖，用來確認沒有當機（`src/ShotTour.cpp`，平常遊戲不會用到）。`--shots-zh` 用中文跑一次，檢查中文排版 |

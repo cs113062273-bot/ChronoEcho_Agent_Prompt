@@ -63,6 +63,7 @@ private:
 
     int rushIndex = 0;
     float rushTime = 0;
-    float nextStepDelay = -1;  // Boss 死後延遲幾秒再前進（下一場 Boss / 結局）
+    float nextStepDelay = -1;  // Boss 死後延遲幾秒再前進（遺言對話 / 下一場 Boss / 結局）
+    std::string rewardText;    // 打倒 Boss 的獎勵清單（已經翻譯好，一行一項）
     int pendingBossKind = -1;
 };

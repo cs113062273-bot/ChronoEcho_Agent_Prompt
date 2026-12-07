@@ -262,7 +262,8 @@ bool Progress::load(const std::string& path) {
 bool Settings::save(const std::string& path) const {
     std::ofstream out(path);
     if (!out) return false;
-    out << musicVolume << " " << sfxVolume << " " << (screenShake ? 1 : 0) << " " << (fullscreen ? 1 : 0) << "\n";
+    out << musicVolume << " " << sfxVolume << " " << (screenShake ? 1 : 0) << " " << (fullscreen ? 1 : 0) << " "
+        << language << "\n";
     return (bool)out;
 }
 
@@ -277,5 +278,7 @@ bool Settings::load(const std::string& path) {
     sfxVolume = clamp01(s);
     screenShake = shake != 0;
     fullscreen = fs != 0;
+    int lang = 0;
+    language = (in >> lang && lang == 1) ? 1 : 0;   // 舊的設定檔沒有這一欄 → 英文
     return true;
 }

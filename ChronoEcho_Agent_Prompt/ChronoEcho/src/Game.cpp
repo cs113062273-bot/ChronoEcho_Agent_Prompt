@@ -7,6 +7,7 @@
 #include <cstdio>
 #include "Config.h"
 #include "Draw.h"
+#include "Lang.h"
 #include "MenuScene.h"
 #include "ShotTour.h"
 
@@ -39,6 +40,8 @@ bool Game::init() {
     al_destroy_path(dir);
 
     settings.load(cfg::SETTINGS_FILE);
+    loadTranslations("assets/lang/zh_TW.txt");   // 讀不到檔案也沒關係，只是一直顯示英文
+    setLanguage(settings.language);
 
     al_set_new_display_flags(ALLEGRO_WINDOWED | ALLEGRO_RESIZABLE);
     al_set_new_display_option(ALLEGRO_VSYNC, 1, ALLEGRO_SUGGEST);
@@ -80,7 +83,7 @@ void Game::applySettings() {
     }
 }
 
-void Game::startShotTour() { tour = std::make_unique<ShotTour>(*this); }
+void Game::startShotTour(bool chinese) { tour = std::make_unique<ShotTour>(*this, chinese); }
 
 bool Game::hasSave() const { return al_filename_exists(cfg::SAVE_FILE); }
 

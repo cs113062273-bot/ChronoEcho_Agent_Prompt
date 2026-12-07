@@ -56,12 +56,13 @@ void Player::update(World& w, float dt) {
     }
     d.energy = std::min(d.maxEnergy, d.energy + 4.0f * dt);   // 能量自然回復
 
-    // ---- 瞄準滑鼠 ----
+    // ---- 方向：用鍵盤決定（不跟著滑鼠）----
+    // 只有 A / D 會讓人物轉身；攻擊方向 = 最後一次移動的方向（按 W / S 可以往上、往下打）
     Input& in = w.game.input;
-    float mx = w.camX + in.mouseX / cfg::PIXEL_SCALE;
-    float my = w.camY + in.mouseY / cfg::PIXEL_SCALE;
-    aim = std::atan2(my - centerY(), mx - x);
-    facing = std::cos(aim) >= 0 ? 1 : -1;
+    float ix = (in.down(ALLEGRO_KEY_D) ? 1.0f : 0.0f) - (in.down(ALLEGRO_KEY_A) ? 1.0f : 0.0f);
+    float iy = (in.down(ALLEGRO_KEY_S) ? 1.0f : 0.0f) - (in.down(ALLEGRO_KEY_W) ? 1.0f : 0.0f);
+    if (ix != 0) facing = ix > 0 ? 1 : -1;
+    if (ix != 0 || iy != 0) aim = std::atan2(iy, ix);
 
     handleActions(w);
     handleMovement(w, dt);
@@ -122,6 +123,8 @@ void Player::handleActions(World& w) {
         pendingAction = ACT_DASH;
         audio.play("dash", 0.6f);
         w.fx.ring(x, y - 4, 2, 14, 0.25f, draw::hex(draw::TIME), 1.5f);
+        // Phase Engine：身後噴出雙尾焰（原圖尾焰朝右，往右衝時翻轉成朝左）
+        if (d.relics[RELIC_PHASE_ENGINE]) w.relicFx(RELIC_PHASE_ENGINE, x - dashX * 14, centerY() - dashY * 8, 30, dashX > 0);
     }
 
     // 攻擊：滑鼠左鍵 / J（按住可以連續攻擊）
@@ -153,6 +156,8 @@ void Player::handleActions(World& w) {
             pendingAction = ACT_SKILL;
             if (d.relics[RELIC_OVERCLOCK_COIL]) rift = std::min(100.0f, rift + 15);
             w.shockwave(x, centerY(), false);
+            if (d.relics[RELIC_FRACTURED_CLOCK]) w.relicFx(RELIC_FRACTURED_CLOCK, x, y - 4, 48);
+            if (d.relics[RELIC_OVERCLOCK_COIL]) w.relicFx(RELIC_OVERCLOCK_COIL, x, centerY(), 40);
         } else {
             audio.play("error", 0.5f);
         }
@@ -286,10 +291,12 @@ bool Player::takeDamage(World& w, float dmg, float srcX, float srcY, bool parrya
         w.fx.ring(x, centerY(), 6, 30, 0.3f, draw::hex(draw::GOLD), 3);
         w.fx.burst(x, centerY(), 16, draw::hex(draw::GOLD), 90, 1.5f, 0.4f, 2);
         w.fx.text(x, y - 22, "PERFECT", draw::hex(draw::GOLD), true);
+        if (d.relics[RELIC_GOLDEN_CIRCUIT]) w.relicFx(RELIC_GOLDEN_CIRCUIT, x, centerY(), 36);
         return true;
     }
     if (invuln > 0 || dashTimer > 0 || aegisTimer > 0) return false;
 
+    if (w.bossFight) dmg *= cfg::BOSS_DAMAGE_TAKEN;   // Boss 戰受到的傷害較低（見 Config.h）
     float real = std::max(1.0f, dmg - d.defense);
     d.hp -= real;
     invuln = cfg::INVULN_AFTER_HIT;
@@ -320,6 +327,7 @@ bool Player::takeDamage(World& w, float dmg, float srcX, float srcY, bool parrya
             w.game.audio.play("rift");
             w.fx.flash(draw::hex(draw::TIME), 0.6f);
             w.fx.text(x, y - 24, "REWIND", draw::hex(draw::TIME), true);
+            w.relicFx(RELIC_REWIND_HEART, x, centerY(), 44);
         } else {
             d.hp = 0;
             dead = true;
@@ -359,7 +367,7 @@ void Player::draw(World& w) {
 
     if (dead) {
         float t = std::min(1.0f, deathTimer / 1.0f);
-        draw::sprite(hero, 11 * 16, 0, 16, 16, x - 8, y - 16, facing < 0, draw::col(255, 255, 255, 1 - t));
+        draw::hero(hero, 11, x, y, facing < 0, draw::col(255, 255, 255, 1 - t));
         return;
     }
 
@@ -387,10 +395,10 @@ void Player::draw(World& w) {
     };
     bool weaponBehind = std::sin(aim) < 0;
     if (weaponBehind) drawWeapon();
-    draw::sprite(hero, animFrame * 16, 0, 16, 16, x - 8, y - 16, facing < 0, tint);
+    draw::hero(hero, animFrame, x, y, facing < 0, tint);
     if (hurtFlash > 0) {
         draw::additive();
-        draw::sprite(hero, animFrame * 16, 0, 16, 16, x - 8, y - 16, facing < 0, draw::col(255, 120, 120, hurtFlash * 3));
+        draw::hero(hero, animFrame, x, y, facing < 0, draw::col(255, 120, 120, hurtFlash * 3));
         draw::normal();
     }
     if (!weaponBehind) drawWeapon();

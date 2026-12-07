@@ -12,8 +12,16 @@
 
 using namespace draw;
 
-static const char* OPTIONS[] = {"New Game", "Continue", "Boss Rush", "Settings", "About", "Exit"};
-static const int OPTION_COUNT = 6;
+static const char* OPTIONS[] = {"New Game", "Continue", "Boss Rush", "Settings", "Language", "About", "Exit"};
+static const int OPTION_COUNT = 7;
+static const int OPT_LANGUAGE = 4;
+
+// 切換語言（英文 ↔ 繁體中文），立刻生效並寫進 settings.txt
+static void switchLanguage(Game& g) {
+    g.settings.language = (g.settings.language + 1) % LANG_COUNT;
+    setLanguage(g.settings.language);
+    g.settings.save(cfg::SETTINGS_FILE);
+}
 
 MenuScene::MenuScene(Game& g) : Scene(g) {
     g.audio.playMusic("menu");
@@ -112,6 +120,7 @@ void MenuScene::update(float dt) {
 
     if (in.up()) { cursor = (cursor + OPTION_COUNT - 1) % OPTION_COUNT; au.play("select", 0.5f); }
     if (in.downKey()) { cursor = (cursor + 1) % OPTION_COUNT; au.play("select", 0.5f); }
+    if (cursor == OPT_LANGUAGE && (in.left() || in.right())) { switchLanguage(game); au.play("select", 0.5f); }
     if (in.confirm()) {
         switch (cursor) {
         case 0:
@@ -127,8 +136,9 @@ void MenuScene::update(float dt) {
             game.changeScene(std::make_unique<PlayScene>(game, PlayScene::Start::BossRush));
             break;
         case 3: page = Page::Settings; subCursor = 0; au.play("select"); break;
-        case 4: page = Page::About; aboutPage = 0; au.play("select"); break;
-        case 5: game.quit(); break;
+        case OPT_LANGUAGE: switchLanguage(game); au.play("confirm", 0.6f); break;
+        case 5: page = Page::About; aboutPage = 0; au.play("select"); break;
+        case 6: game.quit(); break;
         }
     }
     if (in.back()) cursor = OPTION_COUNT - 1;
@@ -139,12 +149,10 @@ void MenuScene::draw() {
     const Assets& a = game.assets;
     drawBackdrop(game, time, TIME);
 
-    // 主角站在左下的屋頂上
-    float hx = 210, hy = 560;
-    al_draw_filled_rectangle(0, hy, 420, cfg::SCREEN_H, hex(0x050A0E));
-    al_draw_line(0, hy, 420, hy, hex(TIME, 0.4f), 2);
+    // 主角站在背景圖左下的屋頂上（跟著背景一起緩慢平移）
+    float hx = 230 + std::sin(time * 0.05f) * 12, hy = 636;
     int frame = (int)(time / 0.25f) % 4;
-    sprite(a.bmp("sprites/hero"), frame * 16, 0, 16, 16, hx - 48, hy - 96, false, al_map_rgb(255, 255, 255), 6);
+    draw::hero(a.bmp("sprites/hero"), frame, hx, hy, false, al_map_rgb(255, 255, 255), 4);
     glow(a.bmp("fx/glow"), hx, hy - 50, 200, hex(HERO, 0.18f));
 
     // Logo
@@ -153,6 +161,7 @@ void MenuScene::draw() {
         float bw = (float)al_get_bitmap_width(logo), bh = (float)al_get_bitmap_height(logo);
         float s = 560 / bw;
         al_draw_scaled_bitmap(logo, 0, 0, bw, bh, 120, 60, bw * s, bh * s, 0);
+        textShadow(a.medium, hex(GOLD), 400, 60 + bh * s + 4, ALLEGRO_ALIGN_CENTRE, "Echoes of a Shattered Hour");
     } else {
         glow(a.bmp("fx/glow"), 420, 140, 700, hex(TIME, 0.12f));
         float pulse = 0.85f + 0.15f * std::sin(time * 2);
@@ -178,7 +187,7 @@ void MenuScene::draw() {
                 "Your Echo Gauntlet records the last 5 seconds of your actions.",
                 "Summon your Echo to replay them: two of you, fighting in one moment.",
                 "",
-                "WASD  Move                  Mouse  Aim",
+                "WASD  Move / Face direction (A D turn)",
                 "Left Click / J  Attack      Right Click / K  Perfect Parry",
                 "Space  Dash                 Q  Shockwave (breaks cracked walls)",
                 "E  Summon Echo              R  Time Rift (slows enemies)",
@@ -193,7 +202,7 @@ void MenuScene::draw() {
                 "Course: Introduction to Programming II (I2P2), Final Project 2026.",
                 "",
                 "Environment, enemy and item sprites: Thetra00 SciFi Dungeon Tileset (CC0)",
-                "Hero and NPC pixel art: original, made for this project",
+                "Characters, bosses, relics, portraits and story art: AI-generated (ChatGPT)",
                 "Particles and sound effects: Kenney.nl (CC0)",
                 "Music: yd and SRG774 via OpenGameArt (CC0)",
                 "Fonts: Cubic 11 and Oxanium (SIL Open Font License)",
@@ -206,10 +215,12 @@ void MenuScene::draw() {
         return;
     }
 
-    // 主選單選項
-    float mx = 960, my = 330;
+    // 主選單選項（背後墊一塊半透明底，避免和背景圖混在一起）
+    float mx = 960, my = 300;
+    al_draw_filled_rounded_rectangle(mx - 200, my - 24, mx + 200, my + OPTION_COUNT * 52.0f + 4, 10, 10,
+                                     col(5, 10, 18, 0.62f));
     for (int i = 0; i < OPTION_COUNT; i++) {
-        float y = my + i * 56.0f;
+        float y = my + i * 52.0f;
         bool sel = i == cursor;
         bool disabled = i == 1 && !game.hasSave();
         if (sel) {
@@ -217,7 +228,9 @@ void MenuScene::draw() {
             al_draw_filled_rectangle(mx - 180, y - 6, mx - 174, y + 44, hex(TIME));
             glow(a.bmp("fx/glow"), mx - 200, y + 19, 40, hex(TIME));
         }
-        text(a.medium, hex(disabled ? 0x50606A : (sel ? GOLD : WHITE)), mx, y, ALLEGRO_ALIGN_CENTRE, OPTIONS[i]);
+        std::string label = OPTIONS[i];
+        if (i == OPT_LANGUAGE) label = std::string("Language: ") + languageName(language());   // 例如 "Language: English"
+        text(a.medium, hex(disabled ? 0x6A7A84 : (sel ? GOLD : WHITE)), mx, y, ALLEGRO_ALIGN_CENTRE, label);
     }
     text(a.small, hex(0x6F8890), cfg::SCREEN_W - 20, cfg::SCREEN_H - 34, ALLEGRO_ALIGN_RIGHT,
          "[W/S] Select   [Enter] Confirm");

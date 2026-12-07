@@ -15,7 +15,7 @@ INCLUDES := $(shell pkg-config --cflags allegro-5)
 SRC  := $(wildcard src/*.cpp)
 OBJ  := $(patsubst src/%.cpp,build/%.o,$(SRC))
 # 測試只連結不需要畫面的邏輯模組
-TEST_SRC := tests/tests.cpp src/Progress.cpp src/Items.cpp src/TileMap.cpp
+TEST_SRC := tests/tests.cpp src/Progress.cpp src/Items.cpp src/TileMap.cpp src/Lang.cpp
 TEST_OBJ := $(patsubst %.cpp,build/%.o,$(notdir $(TEST_SRC)))
 
 all: ChronoEcho.exe
@@ -32,7 +32,7 @@ build/tests.o: tests/tests.cpp | build
 build:
 	mkdir -p build
 
-tests.exe: build/tests.o build/Progress.o build/Items.o build/TileMap.o
+tests.exe: build/tests.o build/Progress.o build/Items.o build/TileMap.o build/Lang.o
 	$(CXX) $^ -o $@
 
 test: tests.exe

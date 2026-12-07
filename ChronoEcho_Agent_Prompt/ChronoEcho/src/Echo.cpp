@@ -57,15 +57,13 @@ void Echo::draw(World& w) {
     float pulse = 0.5f + 0.15f * std::sin(w.time * 10);
     al_draw_filled_ellipse(x, y, 6, 2.5f, draw::hex(draw::TIME, 0.25f * fade));
     // 半透明青色的主角圖：先正常畫一層淡的，再疊加一層發光
-    draw::sprite(a.bmp("sprites/hero"), f.animFrame * 16, 0, 16, 16, x - 8, y - 16, f.facing < 0,
-                 draw::hex(0x9FF8EC, 0.45f * fade));
+    draw::hero(a.bmp("sprites/hero"), f.animFrame, x, y, f.facing < 0, draw::hex(0x9FF8EC, 0.45f * fade));
     draw::additive();
-    draw::sprite(a.bmp("sprites/hero"), f.animFrame * 16, 0, 16, 16, x - 8, y - 16, f.facing < 0,
-                 draw::hex(draw::TIME, pulse * fade));
+    draw::hero(a.bmp("sprites/hero"), f.animFrame, x, y, f.facing < 0, draw::hex(draw::TIME, pulse * fade));
     draw::normal();
     draw::glow(a.bmp("fx/glow"), x, centerY(), 30, draw::hex(draw::TIME, 0.3f * fade));
 
     // 剩餘時間的小圓弧
     float remain = 1.0f - (float)index / frames.size();
-    al_draw_arc(x, y - 20, 4, -1.5708f, remain * 6.2832f, draw::hex(draw::TIME, 0.8f * fade), 1);
+    al_draw_arc(x, y - 25, 4, -1.5708f, remain * 6.2832f, draw::hex(draw::TIME, 0.8f * fade), 1);
 }

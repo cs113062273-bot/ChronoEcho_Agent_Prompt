@@ -150,8 +150,9 @@ void PlayScene::update(float dt) {
         return;
     }
 
-    // 有介面開啟時世界暫停
+    // 有介面開啟時世界暫停（只有純視覺特效繼續播放，例如 Boss 倒下的動畫）
     if (panel) {
+        world.fx.update(dt);
         if (!panel->update(*this)) {
             panel.reset();
             if (!queued.empty()) {
@@ -204,6 +205,13 @@ void PlayScene::update(float dt) {
                 c.lines = chronosFinalWords();
                 c.after = "ending";
                 openPanel(std::make_unique<DialogPanel>(c, "chronos"));
+            } else {
+                // 前三隻 Boss：遺言對話 → 獎勵清單（openPanel 會排隊，前一個關掉才開下一個）
+                Conversation c;
+                c.lines = bossLastWords(pendingBossKind);
+                titleTimer = 0;   // 收起 VICTORY 大字
+                openPanel(std::make_unique<DialogPanel>(c, "boss"));
+                openPanel(std::make_unique<MessagePanel>("VICTORY REWARDS", rewardText, GOLD));
             }
         }
     }
@@ -268,53 +276,79 @@ void PlayScene::handleRequests() {
     }
 }
 
+// 打倒 Boss 的流程：
+//   1. 立刻：勝利音樂 + 大字「VICTORY」，獎勵直接加進存檔（不用撿、不用選）
+//   2. 3 秒後（update 裡的 nextStepDelay，先讓倒下動畫播完）：Boss 遺言對話 → 獎勵清單
 void PlayScene::onBossDefeated(int kind) {
     Progress& p = game.progress;
     game.audio.stopMusic();
     game.audio.playMusic("victory", false);
-    titleText = "TIME ANCHOR RESTORED";
+    titleText = "VICTORY";
     titleSub = world.boss ? world.boss->name() : "";
     titleTimer = 4.0f;
     pendingBossKind = kind;
+    nextStepDelay = 3.0f;
     if (challenge()) {
         titleText = "BOSS " + std::to_string(rushIndex + 1) + " / 4 DOWN";
         nextStepDelay = 3.0f;
         return;
     }
-    auto reward = [&](int relic) {
-        std::string name;
-        if (p.player.relics[relic]) { p.player.shards += 150; name = "150 Chrono Shards"; }
-        else { p.player.relics[relic] = true; name = std::string("Relic: ") + relicInfo(relic).name; }
-        openPanel(std::make_unique<MessagePanel>("ANCHOR REWARD", name, GOLD));
+    if (kind == BOSS_CHRONOS) {
+        titleText = "THE HOUR IS BROKEN";   // 之後播放最終對話 → 結局
+        autosave();
+        return;
+    }
+
+    // ---- 獎勵直接加入；每一項記成一行（先翻譯好），之後一起顯示 ----
+    std::vector<std::string> lines;
+    int exp = 120 + 40 * kind, shards = 120 + 40 * kind;
+    p.player.shards += shards;
+    lines.push_back(tr("+" + std::to_string(shards) + " Chrono Shards"));
+    lines.push_back(tr("+" + std::to_string(exp) + " EXP"));
+    int oldLevel = p.player.level;
+    int ups = p.player.addExp(exp);
+    for (int i = 0; i < ups; i++) {
+        UpgradeCard c = rollUpgrades((unsigned)std::rand())[0];   // 升級時自動拿一張卡
+        applyUpgrade(p.player, c);
+        lines.push_back(tr("Level Up! Lv " + std::to_string(oldLevel + i + 1)) + "   " + tr(upgradeText(c)));
+    }
+    auto relic = [&](int r) {
+        if (p.player.relics[r]) { p.player.shards += 150; lines.push_back(tr("150 Chrono Shards (relic already owned)")); }
+        else { p.player.relics[r] = true; lines.push_back(tr("Relic: ") + tr(relicInfo(r).name)); }
     };
+    p.player.hp = p.player.maxHp;   // 打贏就補滿
+    p.player.energy = p.player.maxEnergy;
+    if (ups > 0) game.audio.play("levelup");
     switch (kind) {
     case BOSS_WARDEN:
         p.quest[Q_MAIN_CITY] = QUEST_DONE;
         p.quest[Q_MAIN_LAB] = QUEST_ACTIVE;
         p.quest[Q_SIDE_RESEARCHER] = QUEST_ACTIVE;
-        reward(RELIC_BLOODLESS_CORE);
-        banner("The Forbidden Lab is now open at the Time Gate.");
+        relic(RELIC_BLOODLESS_CORE);
+        lines.push_back(tr("The Forbidden Lab is now open at the Time Gate."));
         break;
     case BOSS_PARADOX:
         p.quest[Q_MAIN_LAB] = QUEST_DONE;
         p.quest[Q_MAIN_FACTORY] = QUEST_ACTIVE;
         p.quest[Q_SIDE_WORKER] = QUEST_ACTIVE;
-        reward(RELIC_REWIND_HEART);
-        banner("The Molten Foundry is now open at the Time Gate.");
+        relic(RELIC_REWIND_HEART);
+        lines.push_back(tr("The Molten Foundry is now open at the Time Gate."));
         break;
     case BOSS_FORGE:
         p.quest[Q_MAIN_FACTORY] = QUEST_DONE;
         p.quest[Q_MAIN_CORE] = QUEST_ACTIVE;
-        reward(RELIC_OVERCLOCK_COIL);
-        banner("The path to the Time Core is open.");
+        relic(RELIC_OVERCLOCK_COIL);
+        lines.push_back(tr("The path to the Time Core is open."));
         break;
     default:
-        titleText = "THE HOUR IS BROKEN";
-        nextStepDelay = 2.5f;   // 之後播放最終對話 → 結局
         break;
     }
-    if (p.player.relicCount() >= 6 && p.unlock(ACH_RELICS)) banner("Achievement: Relic Keeper");
-    if (kind != BOSS_CHRONOS) banner("A portal home has opened.");
+    if (p.player.relicCount() >= 6 && p.unlock(ACH_RELICS)) lines.push_back(tr("Achievement: Relic Keeper"));
+    lines.push_back(tr("HP and Energy fully restored"));
+    lines.push_back(tr("A portal home has opened."));
+    // 通知全部放進獎勵清單，不用浮動通知（才不會蓋住 VICTORY 大字）
+    rewardText.clear();
+    for (const std::string& l : lines) rewardText += (rewardText.empty() ? "" : "\n") + l;
     autosave();
 }
 
@@ -390,7 +424,7 @@ void PlayScene::draw() {
     for (size_t i = 0; i < banners.size(); i++) {
         float k = std::min(1.0f, banners[i].life * 2);
         float y = 150 + i * 44.0f;
-        float w = al_get_text_width(a.small, banners[i].text.c_str()) + 60.0f;
+        float w = al_get_text_width(a.small, tr(banners[i].text).c_str()) + 60.0f;
         al_draw_filled_rounded_rectangle(cfg::SCREEN_W / 2.0f - w / 2, y, cfg::SCREEN_W / 2.0f + w / 2, y + 36, 6, 6,
                                          hex(0x0B1821, 0.85f * k));
         al_draw_rounded_rectangle(cfg::SCREEN_W / 2.0f - w / 2, y, cfg::SCREEN_W / 2.0f + w / 2, y + 36, 6, 6,

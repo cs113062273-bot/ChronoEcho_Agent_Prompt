@@ -62,15 +62,17 @@ World 只會把 `Request`（例如 `REQ_TALK`、`REQ_BOSS_DEFEATED`）放進 `re
 | EchoRecorder | EchoRecorder.h | 用 `std::deque` 保存最近 5 秒的影格 | `record`、`snapshot`、`framesAgo`、`canSummon` | — | **單元測試** |
 | Echo | Echo.cpp | 逐格重播快照，觸發攻擊 | 建構子（frames, loops） | World | 手動 |
 | Enemy | Enemy.cpp | 8 種敵人的有限狀態機 | `takeHit`、`update` | World、ENEMY_TABLE | 手動 |
-| Boss | Boss.cpp | 4 個 Boss、多階段、護盾節點、時間回放彈幕 | `takeHit`、`hitNode` | World | 手動 |
+| Boss | Boss.cpp | 4 個 Boss、多階段、護盾節點、時間回放彈幕；`pickAnim` 依招式選動畫（純視覺） | `takeHit`、`hitNode`、`spawnDeathAnim` | World、BossFrames.h | `--shots` |
+| BossFrames | BossFrames.h | Boss 動畫表：每列幾格、播放速度、是否循環（純資料，不依賴 Allegro） | `bossFrame(atlas, anim, t)` | — | 單元測試 |
 | Projectile | Projectile.cpp | 子彈（值型別，存在 vector） | `update`、`draw` | World | 手動 |
 | Npc / Chest | Props.cpp | NPC 與寶箱 | — | World | 手動 |
-| Effects | Effects.cpp | 粒子、傷害數字、殘像、震動、hitstop、白閃 | `burst`、`text`、`shake`、`hitstop` | Assets | 截圖 |
+| Effects | Effects.cpp | 粒子、傷害數字、殘像、逐格動畫特效（遺物、Boss 死亡）、震動、hitstop、白閃 | `burst`、`text`、`sprite`、`afterImage`、`shake` | Assets | 截圖 |
 | Panel（抽象）與 12 個子類別 | Panels.cpp | 對話、商店、背包、升級、暫停、任務、圖鑑、地圖、設定、死亡 | `update(PlayScene&)` 回傳 false 表示關閉 | PlayScene | 截圖 |
 | Progress / PlayerData / Settings | Progress.cpp | 永久資料、任務、成就、商店、存讀檔（**不依賴 Allegro**） | `save`、`load`、`buy*`、`addExp`、`rollUpgrades` | Items | **單元測試** |
 | Items | Items.cpp | 武器、遺物、道具資料表 | `weaponInfo`、`relicInfo`、`itemInfo` | — | **單元測試** |
 | Dialogue | Dialogue.cpp | NPC 對話與任務推進、劇情文字 | `talkTo(id, Progress&)` | Progress | 手動 |
 | Assets / Audio / Input / Draw | 各自的 .cpp | 圖片字型（RAII）、音樂音效、輸入、繪圖工具 | `bmp(name)`、`play(name)`… | Allegro | — |
+| Lang | Lang.h/.cpp | 語言切換：英文原文 → 繁體中文對照表（`assets/lang/zh_TW.txt`）；找不到就顯示英文。`draw::text`、`draw::wrapped` 畫字前會自動呼叫 `tr()` | `setLanguage`、`loadTranslations`、`tr` | —（**不依賴 Allegro**） | **單元測試** |
 | ShotTour | ShotTour.cpp | 除錯用的自動截圖巡覽（`--shots`） | 建構子、`update` | Game、PlayScene | 本身就是測試工具 |
 
 ## 3. 所有權表
@@ -85,7 +87,8 @@ World 只會把 `Request`（例如 `REQ_TALK`、`REQ_BOSS_DEFEATED`）放進 `re
 | Player | World 成員 | World | 敵人與 Boss（每次用 `targetFor()` 臨時取得 `Entity*`，不保存） | 換地圖時保留，只重設位置 | World |
 | PlayerData（血量、等級、裝備） | Progress 成員 | `Game::progress` | `Player::data`（借用指標，生命期比 Player 長） | 存讀檔時整份覆蓋 | Game |
 | Enemy | `World::loadMap`、`spawnEnemy` | `World::enemies`（`vector<unique_ptr<Enemy>>`） | — | 死亡時 `alive = false`，在 `cleanup()` 才 erase（**不會在 update 迴圈中刪除**） | unique_ptr |
-| Boss | `World::loadMap` | `World::boss`（unique_ptr） | PlayScene 讀取血量畫血條 | 死亡後保留到離開地圖 | unique_ptr |
+| Boss | `World::loadMap` | `World::boss`（unique_ptr） | PlayScene 讀取血量畫血條 | 死亡後保留到離開地圖（不再繪製，死亡動畫交給 Effects） | unique_ptr |
+| 特效（SpriteFx、AfterImage） | `Effects::sprite`、`afterImage` | `World::fx` 的 vector（值型別） | — | 只記住圖片**名稱**（字串常數），畫的時候才向 Assets 借指標，所以特效不會持有懸空指標；`life <= 0` 就移除 | vector |
 | Echo | `World::summonEcho` | `World::echoes`（vector<unique_ptr>，最多 2 個） | — | 播完或淡出後 `alive = false` → cleanup | unique_ptr |
 | 殘影的影格資料 | `EchoRecorder::snapshot()` 複製 | 每個 Echo 有自己的 vector | — | 複製而不是借用，所以玩家繼續錄製不會影響正在重播的殘影 | Echo 解構 |
 | Projectile | `World::fire…` | `World::projectiles`（值型別 vector） | — | 新子彈先放 `newProjectiles`，update 完才併入；`alive = false` → cleanup | vector |
@@ -99,7 +102,8 @@ World 只會把 `Request`（例如 `REQ_TALK`、`REQ_BOSS_DEFEATED`）放進 `re
 |---|---|
 | 正常結束 | Game 解構順序：tour → scene → canvas、timer、queue → display。Assets 和 Audio 是成員，最後自動解構 |
 | 初始化到一半失敗 | `init()` 回傳 false，main 直接 return，Game 解構只釋放已經建立的資源（都有 null 檢查） |
-| 素材缺少 | 必要素材缺少就印錯誤並結束；選用素材缺少就用 nullptr，程式改用替代畫法 |
+| 素材缺少 | 必要素材（tileset、主角、NPC、Boss、遺物、道具格子圖）缺少就印錯誤並結束；選用素材（立繪、CG、背景、Logo）缺少就用 nullptr，程式改用替代畫法 |
+| Boss 死亡動畫 | Boss 被打倒時獎勵、旗標、存檔照原本流程**立刻**完成；死亡動畫只是 Effects 裡的一個特效，介面開啟時也會繼續播，不影響流程，也不會重複發獎 |
 | 存檔壞掉 | `load` 回傳 false，進度不變，Continue 會改成新遊戲（有單元測試） |
 | 更新途中移除物件 | 只標記 `alive = false`，統一在 `cleanup()` 刪除 |
 | 更新途中新增物件 | 子彈用緩衝區；敵人用 index 迴圈加上 unique_ptr（物件本身不搬家） |

@@ -1,6 +1,6 @@
 # Project Milestone Checklist（最終版）
 
-打勾代表「已經做到，而且有證據」。沒打勾的都附上原因和下一步。最後檢查日期：2026-11-28。
+打勾代表「已經做到，而且有證據」。沒打勾的都附上原因和下一步。最後檢查日期：2026-11-29。
 
 ## Scope and design
 
@@ -21,20 +21,21 @@
 - [x] Warnings are enabled and relevant warnings are resolved.
   - `-Wall -Wextra`，目前 0 個警告。
 - [x] Normal, boundary, invalid, and regression cases are tested.
-  - `tests/tests.cpp`：332 項全部通過。
+  - `tests/tests.cpp`：468 項全部通過。
   - 正常：存讀檔來回一致、升級、購買。
   - 邊界：容量上限、等級剛好升級、最多 9 個道具、生命強化最多 5 次。
   - 錯誤：壞存檔、沒有版本行、檔案不存在、錢不夠、非賣品。
   - 回歸：9 張真實地圖的出口可達性（AI_USAGE.md 的稽核案例）。
   - 回歸：每個出口在目的地地圖的抵達點都可以站立，而且不在出口上（避免卡牆或無限傳送）。
+  - 邊界：每張格子圖（主角、NPC、Boss、遺物、道具）的 PNG 寬高符合程式假設的格數；Boss 每個動畫在 0–5 秒內算出的格子都不會超出範圍，死亡動畫停在最後一格。
 - [ ] Memory-sensitive paths are checked with sanitizers or an approved tool.
   - **部分完成**：這台電腦的 MinGW GCC 沒有 AddressSanitizer（連結時找不到 `-lasan`/`-lubsan`，已實際嘗試）。
-  - 替代做法：`make check` 用 `_GLIBCXX_ASSERTIONS`（遊戲）和 `_GLIBCXX_DEBUG`（測試）編譯。這會檢查 vector、deque 越界和迭代器誤用。單元測試 332 項通過；遊戲跑完整個自動巡覽（含 4 場 Boss 戰、打倒 Boss 後的獎勵與結局流程），沒有觸發任何檢查，結束碼 0。巡覽紀錄最後兩步顯示 `scene=EndingScene`，代表打倒 Chronos 後確實自動進入結局。
+  - 替代做法：`make check` 用 `_GLIBCXX_ASSERTIONS`（遊戲）和 `_GLIBCXX_DEBUG`（測試）編譯。這會檢查 vector、deque 越界和迭代器誤用。單元測試 468 項通過；遊戲跑完整個自動巡覽（含 4 場 Boss 戰、打倒 Boss 後的獎勵與結局流程），沒有觸發任何檢查，結束碼 0。巡覽紀錄最後兩步顯示 `scene=EndingScene`，代表打倒 Chronos 後確實自動進入結局。
   - 是否接受這個替代工具，需要向助教確認。若要用真正的 ASan，可在 Linux 或 WSL 用 `-fsanitize=address,undefined` 編譯 `tests/`。
 - [x] Non-graphical logic has automated tests where practical.
   - EchoRecorder、PlayerData、升級卡、商店、存讀檔、設定、TileMap 碰撞、視線、壓力板、雷射週期、BFS、真實地圖。
 - [x] Graphical or tool-integrated behavior has a repeatable manual test plan.
-  - `ChronoEcho.exe --shots` 自動巡覽：選單 → 劇情 → 庇護所 → 7 種介面 → 4 章地圖 → 4 隻 Boss → 打倒 Warden 看獎勵 → 打倒 Chronos 後自動進入結局 → 結算，產生 27 張截圖。
+  - `ChronoEcho.exe --shots` 自動巡覽：選單 → 劇情 → 庇護所 → 7 種介面 → 4 章地圖 → 4 隻 Boss → 遺物特效 → 打倒 Warden 看倒下動畫 → VICTORY 大字 → Boss 遺言對話 → 獎勵清單 → 打倒 Chronos 後自動進入結局 → 結算，產生 32 張截圖。
   - 人工遊玩檢查表在本文件最後面。
 
 ## AI accountability
@@ -85,6 +86,11 @@
 | 10 | 音量設定、全螢幕切換、視窗縮放 | 待驗證 |
 | 11 | 數值平衡（敵人傷害、Boss 血量、商店價格是否合理） | 待實際遊玩驗證。紙上估算見下方 |
 | 12 | 實際 FPS（按 F3 顯示） | 待驗證（自動巡覽沒有記錄 FPS，**不填假數字**） |
+| 13 | Boss 動畫時機：守衛落拳/衝鋒/衝擊波、悖論雷射、Chronos 地面法陣、換階段、死亡倒下 | 截圖確認部分畫面（待機、蓄力、地面法陣、暈眩、倒下），連續播放的觀感待實際遊玩 |
+| 14 | 12 個遺物的觸發特效（見 ART_DIRECTION.md 5.3） | 截圖確認 Fractured Clock、Overclock Coil、Quantum Lens、Phantom Blade；其他待實際遊玩觸發 |
+| 15 | 繁體中文版：主選單 Language 切換、重開遊戲後仍是中文、對話／商店／背包／圖鑑／結局沒有超框 | `--shots-zh` 32 張截圖確認選單、對話、背包、商店、圖鑑、地圖、勝利獎勵、結算；完整中文流程待實際遊玩 |
+| 17 | 打倒 Boss 的流程：勝利音樂 + VICTORY（中文「挑戰成功」）→ 3 秒後 Boss 遺言對話 → 獎勵清單（碎片、經驗、遺物、升級自動選卡、補滿血），不用撿也不用選 | 截圖確認 Warden 的三個畫面（英文、中文）；升級那一行（巡覽時主角等級已經很高，沒升級）和 Paradox / Forge 的對話待實際遊玩 |
+| 16 | Boss 難度下修後的手感（血量 ×0.75、Boss 戰受傷 ×0.7、破防傷害 ×2、撞牆暈眩 2.5 秒、二階段加速 1.35→1.2） | 待實際遊玩。第一版試玩回饋「Boss 太難」，數值集中在 `src/Config.h` 方便再調 |
 
 ### 數值平衡的紙上估算（從地圖檔和數值表算出來的，不是實測）
 
@@ -98,4 +104,4 @@
 - Boss 另外給經驗 120 / 160 / 200 / 240，碎片相同。支線獎勵另有 200 碎片。
 - 全程大約 1,320 經驗。升級需求是 `30 + 20 × 等級`，所以通關時大約 **10 級**，總共 9 次三選一。
 - 全程大約 1,600 碎片。商店全部買齊大約要 2,300，所以玩家需要取捨，不會全部買到。
-- 起始劍的 DPS 約 42。打完第 1 章大約 3 級，攻擊力約 12–14，The Warden（650 HP）純輸出大約 12–15 秒。實際戰鬥時間要人玩過才知道。
+- 起始劍的 DPS 約 42。打完第 1 章大約 3 級，攻擊力約 12–14，The Warden（650 × 0.75 ≈ 488 HP）純輸出大約 9–12 秒。實際戰鬥時間要人玩過才知道。

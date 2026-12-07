@@ -51,6 +51,8 @@ public:
     float attackAngle = 0;       // 蓄力時鎖定的方向
     float targetX = 0, targetY = 0;
     float flash = 0;             // 受擊閃白
+    float hitTimer = 0;          // 受擊後的後仰與壓扁（純視覺，0.15 秒）
+    float hitDirX = 0, hitDirY = 0;   // 被打的方向（往這個方向後仰）
     float actionTimer = 0;       // 通用計時（無人機治療、刺客隱形…）
     float lastHitByPlayer = -9, lastHitByEcho = -9;  // 共鳴判定用（世界時間）
     int lastDashId = -1;

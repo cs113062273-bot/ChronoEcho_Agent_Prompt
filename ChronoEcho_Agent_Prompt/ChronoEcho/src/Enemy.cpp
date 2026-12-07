@@ -56,6 +56,7 @@ void Enemy::update(World& w, float dt) {
     if (!alive) return;
     animTime += dt;
     flash -= dt;
+    hitTimer -= dt;
     const EnemyInfo& info = enemyInfo(type);
 
     // 擊退（不受時間裂解影響，打擊感比較好）
@@ -295,8 +296,11 @@ void Enemy::takeHit(World& w, const Hit& hit) {
 
     hp -= dmg;
     flash = 0.12f;
+    hitTimer = 0.15f;
     float kb = hit.knockback * (type == EN_BULWARK ? 0.3f : 1.0f) * (type == EN_BARREL || type == EN_DUMMY ? 0 : 1);
     float ang = std::atan2(y - hit.srcY, x - hit.srcX);
+    hitDirX = std::cos(ang);
+    hitDirY = std::sin(ang);
     kx += std::cos(ang) * kb;
     ky += std::sin(ang) * kb;
     if (hit.heavy && state == AI_WINDUP && type != EN_BULWARK) changeState(AI_RECOVER, 0.5f);  // 重擊打斷蓄力
@@ -306,9 +310,15 @@ void Enemy::takeHit(World& w, const Hit& hit) {
     if (!hit.fromEcho) w.player.rift = std::min(100.0f, w.player.rift + 1.5f);
     unsigned c = hit.crit ? draw::GOLD : (hit.fromEcho ? draw::TIME : draw::WHITE);
     w.fx.text(x, y - 20, std::to_string((int)std::ceil(dmg)) + (hit.crit ? "!" : ""), draw::hex(c), hit.crit);
-    w.fx.burst(x, centerY(), 6, draw::hex(hit.fromEcho ? draw::TIME : draw::HERO), 70, 1.2f, 0.3f);
+    // 打擊感：命中點的火花＋小白圈、輕微震動、短暫停頓
+    unsigned spark = hit.fromEcho ? draw::TIME : draw::HERO;
+    float hx = x - hitDirX * 5, hy = centerY() - hitDirY * 4;   // 命中點在面向攻擊者的那一側
+    w.fx.burst(hx, hy, 10, draw::hex(spark), 110, 1.4f, 0.25f, 2);
+    w.fx.burst(hx, hy, 4, draw::hex(0xFFFFFF), 60, 1.0f, 0.15f);
+    w.fx.ring(hx, hy, 2, hit.heavy ? 18.0f : 12.0f, 0.15f, draw::hex(0xFFFFFF), 2);
+    w.fx.shake(hit.heavy || hit.crit ? 3.0f : 1.5f);
     w.game.audio.play(hit.heavy ? "hit_heavy" : "hit", 0.5f, 0.9f + frand(0, 0.2f));
-    w.fx.hitstop(hit.heavy || hit.crit ? 4 : 2);
+    w.fx.hitstop(hit.heavy || hit.crit ? 5 : 3);
 
     // 共鳴：本體與殘影在 0.4 秒內打到同一個目標
     if (hit.fromEcho) lastHitByEcho = w.time;
@@ -324,6 +334,7 @@ void Enemy::takeHit(World& w, const Hit& hit) {
         if (w.player.data->relics[RELIC_RESONANCE_CRYSTAL]) {
             bool crit;
             w.explode(x, centerY(), 30, w.playerDamage(2.0f, false, crit), false);
+            w.relicFx(RELIC_RESONANCE_CRYSTAL, x, centerY(), 56);
         }
     }
 
@@ -366,12 +377,18 @@ void Enemy::draw(World& w) {
     if (type == EN_ANOMALY) tint = draw::col(200, 160, 255, alpha);
     if (type == EN_MINION) tint = draw::col(255, 190, 220, alpha);
     float bob = (type == EN_DRONE || type == EN_ANOMALY) ? std::sin(animTime * 4) * 2 - 3 : 0;
-    draw::sprite(tiles, info.sx, info.sy + frame * 16, 16, 16, x - 8 * s, y - 16 * s + bob, flip, tint, s);
-
+    // 受擊：往被打的方向後仰 3 px，身體壓扁變寬，0.15 秒內彈回（只影響畫面）
+    float k = std::max(0.0f, hitTimer / 0.15f);
+    float ox = hitDirX * 3 * k, oy = hitDirY * 2 * k;
+    float sw = 16 * s * (1 + 0.25f * k), sh = 16 * s * (1 - 0.2f * k);
+    auto body = [&](ALLEGRO_COLOR c) {
+        al_draw_tinted_scaled_bitmap(tiles, c, info.sx, info.sy + frame * 16, 16, 16, x + ox - sw / 2,
+                                     y + oy - sh + bob, sw, sh, flip ? ALLEGRO_FLIP_HORIZONTAL : 0);
+    };
+    body(tint);
     if (flash > 0) {
         draw::additive();
-        draw::sprite(tiles, info.sx, info.sy + frame * 16, 16, 16, x - 8 * s, y - 16 * s + bob, flip,
-                     draw::col(255, 255, 255, std::min(1.0f, flash * 8)), s);
+        body(draw::col(255, 255, 255, std::min(1.0f, flash * 8)));
         draw::normal();
     }
 

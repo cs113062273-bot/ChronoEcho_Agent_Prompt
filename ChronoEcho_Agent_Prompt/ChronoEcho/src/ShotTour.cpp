@@ -6,10 +6,12 @@
 #include "Dialogue.h"
 #include "EndingScene.h"
 #include "Game.h"
+#include "Lang.h"
 #include "PlayScene.h"
 #include "StoryScene.h"
 
-ShotTour::ShotTour(Game& g) : game(g) {
+ShotTour::ShotTour(Game& g, bool chinese) : game(g), prefix(chinese ? "zh_" : "") {
+    setLanguage(chinese ? LANG_ZH : LANG_EN);   // 只改這次執行，不寫進 settings.txt
     // 巡覽會自動存檔，先把玩家原本的存檔改名備份，結束時再還原
     std::rename(cfg::SAVE_FILE, "save_tour_backup.txt");
     al_make_directory("screenshots");
@@ -34,9 +36,15 @@ ShotTour::ShotTour(Game& g) : game(g) {
         {40, open([]() { return std::make_unique<MapPanel>(); }), "10_worldmap"},
         {110, travel("ch1"), "11_city"},
         {170, [this]() { moveNearEnemy(); }, "12_city_combat", true},
+        {14, [this]() { readySkills(); key(ALLEGRO_KEY_Q); }, "12b_relic_fx"},
+        {20, [this]() { game.progress.player.weapon = WEAPON_GUN; }, "12c_lens_fx", true},   // Quantum Lens 槍口特效
+        {1, [this]() { game.progress.player.weapon = WEAPON_SWORD; }, ""},
         {130, travel("ch1_boss"), "13_warden_intro"},
         {320, nullptr, "14_warden_fight", true},
-        {200, [this]() { killBoss(); }, "14b_warden_defeated"},
+        {45, [this]() { killBoss(); }, "14b_warden_falling"},
+        {60, nullptr, "14c_warden_victory"},                 // VICTORY 大字 + 勝利音樂
+        {100, nullptr, "14d_warden_words"},                  // 3 秒後：Boss 遺言對話
+        {100, nullptr, "14e_warden_rewards", false, true},   // 翻完對話 → 獎勵清單
         {110, travel("ch2"), "15_lab"},
         {170, [this]() { moveNearEnemy(); }, "16_lab_combat", true},
         {300, travel("ch2_boss"), "17_paradox_fight", true},
@@ -69,7 +77,15 @@ void ShotTour::buffPlayer() {
     d.shards = 640;
     d.attack = 16;
     for (bool& w : d.weapons) w = true;
-    d.relics[RELIC_ECHO_BATTERY] = d.relics[RELIC_QUANTUM_LENS] = d.relics[RELIC_CHRONO_MAGNET] = true;
+    for (int i = 0; i < RELIC_COUNT; i++) d.relics[i] = (i != RELIC_REWIND_HEART);   // 展示遺物特效
+}
+
+// 補滿能量、清除冷卻，讓下一次按 Q 一定會放出技能（才拍得到遺物特效）
+void ShotTour::readySkills() {
+    PlayScene* p = play();
+    if (!p) return;
+    p->world.player.skillCooldown = 0;
+    game.progress.player.energy = game.progress.player.maxEnergy;
 }
 
 void ShotTour::killBoss() {
@@ -136,11 +152,14 @@ void ShotTour::fightNearest() {
             if (d < bestD) { bestD = d; target = e.get(); }
         }
     if (!target) { mouseButton(false); return; }
-    ALLEGRO_EVENT ev{};
-    ev.type = ALLEGRO_EVENT_MOUSE_AXES;
-    ev.mouse.x = (int)((target->x - w.camX) * cfg::PIXEL_SCALE);
-    ev.mouse.y = (int)((target->centerY() - w.camY) * cfg::PIXEL_SCALE);
-    game.input.onEvent(ev);
+    // 像真正的玩家一樣慢慢走近 Boss（保持一段距離）
+    if (w.boss && w.boss->alive && w.boss->distTo(w.player.x, w.player.y) > 80) {
+        float dx = w.boss->x - w.player.x, dy = w.boss->y - w.player.y, d = std::sqrt(dx * dx + dy * dy);
+        w.player.moveBy(w.map, dx / d * 1.2f, dy / d * 1.2f, false);
+    }
+    // 直接把攻擊方向轉向目標（玩家是用 WASD 轉向，巡覽沒有按方向鍵）
+    w.player.aim = std::atan2(target->centerY() - w.player.centerY(), target->x - w.player.x);
+    w.player.facing = std::cos(w.player.aim) >= 0 ? 1 : -1;
     mouseButton(true);
     if (timer == 70) key(ALLEGRO_KEY_E);
     if (timer == 120) key(ALLEGRO_KEY_Q);
@@ -161,7 +180,7 @@ void ShotTour::update() {
     if (s.advance && play() && timer % 15 == 0) key(ALLEGRO_KEY_F);   // 只在 PlayScene 翻對話，結局畫面不按
     if (timer >= s.frames) {
         mouseButton(false);
-        if (!s.shot.empty()) game.requestScreenshot(s.shot);
+        if (!s.shot.empty()) game.requestScreenshot(prefix + s.shot);
         const char* where = play() ? "PlayScene" : dynamic_cast<EndingScene*>(game.currentScene()) ? "EndingScene" : "other";
         std::printf("tour: %-22s scene=%s\n", s.shot.c_str(), where);
         std::fflush(stdout);

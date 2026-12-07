@@ -22,6 +22,7 @@ Boss::Boss(BossKind k, float px, float py) : kind(k), homeX(px), homeY(py) {
     case BOSS_CHRONOS: hp = maxHp = 1600; break;
     default: break;
     }
+    hp = maxHp = maxHp * cfg::BOSS_HP_MUL;   // 難度倍率見 Config.h
 }
 
 const char* Boss::name() const {
@@ -81,6 +82,12 @@ void Boss::update(World& w, float dt) {
     dt *= w.enemyTimeScale();
     clock += dt;
 
+    // 動畫：狀態改變時才從第 0 格開始，否則繼續播（時間裂解時也一起變慢）
+    BossAnim next = pickAnim();
+    if (next != anim) { anim = next; animClock = 0; }
+    animClock += dt;
+    poseTimer -= dt;
+
     if (stun > 0) {
         stun -= dt;
         return;
@@ -130,6 +137,7 @@ void Boss::update(World& w, float dt) {
         }
         patternTimer = 1.5f;
         pattern = -1;
+        pose(BA_HURT, 0.8f);
     }
     if (kind == BOSS_CHRONOS && phase == 2 && hp < maxHp * 0.33f) {
         phase = 3;
@@ -142,6 +150,7 @@ void Boss::update(World& w, float dt) {
         w.request(REQ_BANNER, "\"I will show you what an Echo truly is.\"");
         patternTimer = 2.0f;
         pattern = -1;
+        pose(BA_HURT, 1.0f);
     }
 
     // 時間主宰第三階段：2.5 秒前的子彈再出現一次（紫色殘影彈）
@@ -177,7 +186,7 @@ void Boss::choosePattern(World& w) {
 void Boss::updateWarden(World& w, float dt, bool forge) {
     Player& p = w.player;
     float toP = std::atan2(p.y - y, p.x - x);
-    float speedMul = phase >= 2 ? 1.35f : 1.0f;
+    float speedMul = phase >= 2 ? 1.2f : 1.0f;
 
     if (pattern < 0) {
         // 待機：慢慢走向玩家
@@ -192,6 +201,7 @@ void Boss::updateWarden(World& w, float dt, bool forge) {
         if (actionTimer <= 0) {
             if (step < 3) {
                 w.strikeCircle(p.x, p.y, 22, 0.8f, forge ? 24 : 20, forge ? 0xFF8A3A : draw::ENEMY);
+                pose(BA_ATTACK, 0.3f);
                 if (forge) w.addZone(p.x, p.y, 18, 4.0f, 18, 0xFF6A2A);   // 熔爐守衛：留下熔岩
                 actionTimer = 0.55f;
                 step++;
@@ -217,11 +227,12 @@ void Boss::updateWarden(World& w, float dt, bool forge) {
         } else if (step == 2) {
             bool hitWall = moveBy(w.map, chargeVX * dt, chargeVY * dt, true);
             if (animTime - std::floor(animTime / 0.05f) * 0.05f < dt)
-                w.fx.afterImage(x, y, 0, false, draw::hex(draw::ENEMY), 0.2f);
+                w.fx.afterImage({atlas(), cfg::BOSS_CELL, frameOf(BA_DASH, animClock), BA_DASH, cfg::SPRITE_SCALE,
+                                 x, footY(), facingLeft(w), 0.2f, 0.2f, draw::hex(forge ? 0xFF7A3A : draw::ENEMY)});
             if (p.distTo(x, y) < radius + 6) w.hurtPlayer(22, x, y, false);
             if (hitWall || actionTimer <= 0) {
                 if (hitWall) {
-                    stun = 1.8f;
+                    stun = cfg::BOSS_STAGGER_TIME;
                     w.fx.shake(9);
                     w.game.audio.play("hit_heavy");
                     w.fx.burst(x, y - 10, 25, draw::hex(0xC8D4DC), 90, 2, 0.6f);
@@ -267,6 +278,7 @@ void Boss::updateWarden(World& w, float dt, bool forge) {
                 if (e) e->state = AI_CHASE;
             }
             w.fx.text(x, y - 40, "SUMMON", draw::hex(draw::ENEMY));
+            pose(BA_CAST, 0.6f);
         }
         pattern = -1;
         patternTimer = 1.5f;
@@ -329,6 +341,7 @@ void Boss::updateParadox(World& w, float dt) {
             }
             w.fx.text(x, y - 40, "DUPLICATE", draw::hex(draw::ANOMALY));
             w.game.audio.play("teleport");
+            pose(BA_CAST, 0.9f);
         }
         pattern = -1;
         patternTimer = 1.4f;
@@ -434,13 +447,17 @@ void Boss::takeHit(World& w, const Hit& hit) {
         w.game.audio.play("shield", 0.5f);
         return;
     }
-    float dmg = hit.damage * (stun > 0 || vulnerable > 0 ? 1.5f : 1.0f);  // 破防時傷害 ×1.5
+    bool broken = stun > 0 || vulnerable > 0;
+    float dmg = hit.damage * (broken ? cfg::BOSS_BREAK_DAMAGE : 1.0f);  // 破防時傷害加倍
     hp -= dmg;
     flash = 0.1f;
     w.progress().stats.damageDealt += (int)dmg;
     if (!hit.fromEcho) w.player.rift = std::min(100.0f, w.player.rift + 1.2f);
-    unsigned c = hit.crit ? draw::GOLD : (hit.fromEcho ? draw::TIME : draw::WHITE);
-    w.fx.text(x + frand(-8, 8), y - 36, std::to_string((int)std::ceil(dmg)) + (hit.crit ? "!" : ""), draw::hex(c), hit.crit);
+    unsigned c = (hit.crit || broken) ? draw::GOLD : (hit.fromEcho ? draw::TIME : draw::WHITE);
+    // 破防中的傷害數字用大字顯示，讓反擊更有感
+    w.fx.text(x + frand(-8, 8), y - 36, std::to_string((int)std::ceil(dmg)) + (hit.crit ? "!" : ""), draw::hex(c),
+              hit.crit || broken);
+    if (broken) w.fx.shake(hit.heavy ? 3 : 1.5f);
     w.fx.burst(x, y - 14, 8, draw::hex(hit.fromEcho ? draw::TIME : draw::HERO), 80, 1.3f, 0.3f);
     w.game.audio.play(hit.heavy ? "hit_heavy" : "hit", 0.5f, 0.8f);
     w.fx.hitstop(hit.heavy ? 4 : 2);
@@ -478,14 +495,72 @@ void Boss::hitNode(World& w, size_t i, const Hit& hit) {
 }
 
 // ============================================================
+//  動畫（純視覺）
+// ============================================================
+// 每列格數、播放速度見 BossFrames.h
+
+static int atlasIndex(BossKind k) { return k == BOSS_PARADOX ? 1 : k == BOSS_CHRONOS ? 2 : k == BOSS_FORGE ? 3 : 0; }
+
+const char* Boss::atlas() const {
+    static const char* names[BOSS_ATLAS_COUNT] = {"sprites/boss_warden", "sprites/boss_paradox",
+                                                  "sprites/boss_chronos", "sprites/boss_forge"};
+    return names[atlasIndex(kind)];
+}
+
+int Boss::frameOf(BossAnim a, float t) const { return bossFrame(atlasIndex(kind), a, t); }
+
+void Boss::pose(BossAnim a, float seconds) {
+    poseAnim = a;
+    poseTimer = seconds;
+    anim = a;          // 立刻切換並從第 0 格開始
+    animClock = 0;
+}
+
+float Boss::footY() const {
+    // 格子圖裡：走路 Boss 的腳底在格子底邊往上 8 素材像素；
+    // 浮空 Boss 的身體底部往上 72（下面留空間給地面法陣，見 tools/process_generated.py 的 FLOAT_GAP）
+    bool floating = (kind == BOSS_PARADOX || kind == BOSS_CHRONOS);
+    float bob = floating ? std::sin(animTime * 2) * 3 - 10 : 0;
+    return y + bob + (floating ? 72 : 8) * cfg::SPRITE_SCALE;
+}
+
+bool Boss::facingLeft(const World& w) const {
+    if (pattern == 1 && step == 2 && (kind == BOSS_WARDEN || kind == BOSS_FORGE)) return chargeVX < 0;  // 衝鋒中鎖定方向
+    return w.player.x < x;
+}
+
+BossAnim Boss::pickAnim() const {
+    if (stun > 0 || vulnerable > 0) return BA_HURT;
+    if (poseTimer > 0) return poseAnim;
+    if (kind == BOSS_WARDEN || kind == BOSS_FORGE) {
+        switch (pattern) {
+        case -1: return BA_MOVE;                         // 待機時會走向玩家
+        case 0: return BA_WINDUP;                        // 重擊之間舉拳（落拳由 pose 播放）
+        case 1: return step == 2 ? BA_DASH : BA_WINDUP;  // 預警 → 衝鋒
+        default: return BA_CAST;                         // 衝擊波、熔岩雨
+        }
+    }
+    if (laserWarn > 0) return BA_WINDUP;                 // 雷射蓄力
+    if (laserOn > 0) return BA_ATTACK;                   // 雷射發射
+    if (kind == BOSS_PARADOX) return (pattern == 1 || pattern == 3) ? BA_ATTACK : BA_IDLE;
+    // 時間主宰
+    if (pattern == 0) return BA_WINDUP;                  // 螺旋彈幕
+    if (pattern == 1 || pattern == 3) return BA_CAST;    // 地面預警、衝擊波
+    return BA_IDLE;
+}
+
+void Boss::spawnDeathAnim(World& w) const {
+    w.fx.sprite({atlas(), cfg::BOSS_CELL, BA_DEATH, BOSS_FRAMES[atlasIndex(kind)][BA_DEATH], x, footY(),
+                 cfg::SPRITE_SCALE, facingLeft(w), false, 1.8f, 1.8f, al_map_rgb(255, 255, 255)});
+}
+
+// ============================================================
 //  繪製（若 assets/sprites/boss_*.png 存在就用正式美術，否則用暫時素材）
 // ============================================================
 void Boss::draw(World& w) {
     const Assets& a = w.game.assets;
     ALLEGRO_BITMAP* tiles = a.bmp("sprites/tileset");
     ALLEGRO_BITMAP* glow = a.bmp("fx/glow");
-    int frame = (int)(animTime / 0.35f) % 2;
-    bool flip = w.player.x < x;
     bool floating = (kind == BOSS_PARADOX || kind == BOSS_CHRONOS);
     float bob = floating ? std::sin(animTime * 2) * 3 - 10 : 0;
 
@@ -509,61 +584,39 @@ void Boss::draw(World& w) {
     // 影子
     al_draw_filled_ellipse(x, y, floating ? 14.0f : 16.0f, 5, draw::col(0, 0, 0, 0.5f));
 
-    std::string art = kind == BOSS_PARADOX ? "sprites/boss_paradox"
-                     : kind == BOSS_CHRONOS ? "sprites/boss_chronos" : "sprites/boss_warden";
-    ALLEGRO_BITMAP* custom = a.bmp(art);
+    ALLEGRO_BITMAP* sheet = a.bmp(atlas());
+    int f = frameOf(anim, animClock);
+    bool left = facingLeft(w);
     ALLEGRO_COLOR tint = al_map_rgb(255, 255, 255);
-    if (kind == BOSS_FORGE && custom) tint = draw::col(255, 170, 120);   // 共用守衛圖時染成橘紅色
 
     // Boss 背後的光
     unsigned aura = kind == BOSS_PARADOX ? draw::ANOMALY : kind == BOSS_CHRONOS ? draw::TIME
                     : kind == BOSS_FORGE ? 0xFF7A3A : draw::ENEMY;
-    draw::glow(glow, x, y - 18 + bob, 90, draw::hex(aura, phase >= 2 ? 0.45f : 0.3f));
+    draw::glow(glow, x, y - 22 + bob, 100, draw::hex(aura, phase >= 2 ? 0.45f : 0.3f));
     if (kind == BOSS_CHRONOS) {
         // 巨大時鐘紋章緩慢旋轉
-        draw::glow(a.bmp("fx/symbol"), x, y - 22 + bob, 110, draw::hex(draw::GOLD, 0.35f), animTime * 0.3f);
-        draw::glow(a.bmp("fx/twirl"), x, y - 22 + bob, 90, draw::hex(draw::TIME, 0.3f), -animTime * 0.6f);
+        draw::glow(a.bmp("fx/symbol"), x, y - 34 + bob, 120, draw::hex(draw::GOLD, 0.3f), animTime * 0.3f);
+        draw::glow(a.bmp("fx/twirl"), x, y - 34 + bob, 100, draw::hex(draw::TIME, 0.25f), -animTime * 0.6f);
     }
 
-    auto body = [&](ALLEGRO_COLOR t) {
-        if (custom) {
-            float bw = (float)al_get_bitmap_width(custom), bh = (float)al_get_bitmap_height(custom);
-            float targetH = kind == BOSS_CHRONOS ? 80.0f : 56.0f;
-            float sc = targetH / bh;
-            al_draw_tinted_scaled_bitmap(custom, t, 0, 0, bw, bh, x - bw * sc / 2, y - bh * sc + bob, bw * sc,
-                                         bh * sc, flip ? ALLEGRO_FLIP_HORIZONTAL : 0);
-        } else if (kind == BOSS_PARADOX) {
-            draw::sprite(tiles, 64 + frame * 32, 176, 32, 32, x - 32, y - 64 + bob, flip, t, 2.0f);
-        } else if (kind == BOSS_CHRONOS) {
-            // 暫代圖：素材包的大型觸手怪（32x32）放大 2.5 倍，再疊一層金色發光
-            draw::sprite(tiles, 128, 112 + frame * 32, 32, 32, x - 40, y - 80 + bob, flip, t, 2.5f);
-            draw::additive();
-            draw::sprite(tiles, 128, 112 + frame * 32, 32, 32, x - 40, y - 80 + bob, flip,
-                         draw::hex(draw::GOLD, 0.35f * t.a), 2.5f);
-            draw::normal();
-        } else {
-            // 鐵獄守衛 = 藍色機器人、熔爐守衛 = 橘色機器人（都放大 3 倍）
-            int sy = (kind == BOSS_FORGE ? 208 : 176) + frame * 16;
-            draw::sprite(tiles, 0, sy, 16, 16, x - 24, y - 48, flip, t, 3.0f);
-        }
-    };
-    body(tint);
-    if (flash > 0) {
+    draw::cell(sheet, cfg::BOSS_CELL, f, anim, x, footY(), cfg::SPRITE_SCALE, left, tint);
+    if (flash > 0) {   // 受擊白閃
         draw::additive();
-        body(draw::col(255, 255, 255, std::min(1.0f, flash * 8)));
+        draw::cell(sheet, cfg::BOSS_CELL, f, anim, x, footY(), cfg::SPRITE_SCALE, left,
+                   draw::col(255, 255, 255, std::min(1.0f, flash * 8)));
         draw::normal();
     }
 
     // 護盾泡泡
     if (shieldUp()) {
         float pulse = 0.35f + 0.1f * std::sin(animTime * 6);
-        draw::glow(a.bmp("fx/ring"), x, y - 18 + bob, 70, draw::hex(draw::ANOMALY, pulse));
+        draw::glow(a.bmp("fx/ring"), x, y - 26 + bob, 96, draw::hex(draw::ANOMALY, pulse));
     }
     // 暈眩星星
     if (stun > 0) {
         for (int i = 0; i < 3; i++) {
             float sa = animTime * 4 + i * 2.1f;
-            draw::glow(a.bmp("fx/star"), x + std::cos(sa) * 14, y - 44 + std::sin(sa) * 4, 10, draw::hex(draw::GOLD));
+            draw::glow(a.bmp("fx/star"), x + std::cos(sa) * 16, footY() - 62 + std::sin(sa) * 4, 10, draw::hex(draw::GOLD));
         }
     }
 

@@ -110,6 +110,7 @@ struct Settings {
     float sfxVolume = 0.8f;
     bool screenShake = true;
     bool fullscreen = false;
+    int language = 0;            // 0 = English、1 = 繁體中文（見 Lang.h）
     bool save(const std::string& path) const;
     bool load(const std::string& path);
 };

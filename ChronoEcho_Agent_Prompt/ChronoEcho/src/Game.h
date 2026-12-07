@@ -27,7 +27,7 @@ public:
     bool hasSave() const;
     Scene* currentScene() { return scene.get(); }
     void requestScreenshot(const std::string& name) { shotName = name; }   // 這一幀畫完後存成 PNG
-    void startShotTour();       // 命令列參數 --shots（見 ShotTour.h）
+    void startShotTour(bool chinese);   // 命令列參數 --shots / --shots-zh（見 ShotTour.h）
 
     Input input;
     Assets assets;

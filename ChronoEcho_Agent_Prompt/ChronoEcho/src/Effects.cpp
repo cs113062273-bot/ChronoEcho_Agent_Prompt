@@ -32,11 +32,13 @@ void Effects::update(float dt) {
     for (AfterImage& a : afterImages) a.life -= dt;
     for (RingFx& r : rings) r.life -= dt;
     for (SlashFx& s : slashes) s.life -= dt;
+    for (SpriteFx& s : sprites) s.life -= dt;
     removeDead(particles);
     removeDead(texts);
     removeDead(afterImages);
     removeDead(rings);
     removeDead(slashes);
+    removeDead(sprites);
 
     shakeAmount = std::max(0.0f, shakeAmount - 30.0f * dt);
     flashAlpha = std::max(0.0f, flashAlpha - 2.5f * dt);
@@ -48,19 +50,28 @@ void Effects::clear() {
     afterImages.clear();
     rings.clear();
     slashes.clear();
+    sprites.clear();
     shakeAmount = 0;
     hitstopFrames = 0;
     flashAlpha = 0;
 }
 
 void Effects::drawWorld(const Assets& a) const {
-    ALLEGRO_BITMAP* hero = a.bmp("sprites/hero");
     for (const AfterImage& img : afterImages) {
         float t = img.life / img.maxLife;
         draw::additive();
-        draw::sprite(hero, img.frame * 16, 0, 16, 16, img.x - 8, img.y - 16, img.flip,
-                     draw::withAlpha(img.color, 0.6f * t));
+        draw::cell(a.bmp(img.sheet), img.cellSize, img.col, img.row, img.x, img.y, img.scale, img.flip,
+                   draw::withAlpha(img.color, 0.6f * t));
         draw::normal();
+    }
+    for (const SpriteFx& s : sprites) {
+        float t = 1.0f - s.life / s.maxLife;                       // 0 → 1
+        int frame = std::min(s.count - 1, (int)(t / 0.75f * s.count));
+        float alpha = t < 0.75f ? 1.0f : (1.0f - t) / 0.25f;
+        if (s.additive) draw::additive();
+        draw::cell(a.bmp(s.sheet), s.cellSize, frame, s.row, s.x, s.footY, s.scale, s.flip,
+                   draw::withAlpha(s.tint, alpha * s.tint.a));
+        if (s.additive) draw::normal();
     }
     for (const SlashFx& s : slashes) {
         float t = 1.0f - s.life / s.maxLife;
@@ -128,7 +139,7 @@ void Effects::ring(float x, float y, float r0, float r1, float life, ALLEGRO_COL
 }
 
 void Effects::afterImage(float x, float y, int frame, bool flip, ALLEGRO_COLOR c, float life) {
-    afterImages.push_back({x, y, frame, flip, life, life, c});
+    afterImages.push_back({"sprites/hero", cfg::CHAR_CELL, frame, 0, cfg::SPRITE_SCALE, x, y, flip, life, life, c});
 }
 
 void Effects::slash(float x, float y, float angle, float size, ALLEGRO_COLOR c, bool flip) {

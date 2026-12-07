@@ -4,6 +4,7 @@
 #include <cmath>
 #include "Config.h"
 #include "Draw.h"
+#include "Lang.h"
 #include "Game.h"
 #include "MenuScene.h"
 #include "PlayScene.h"
@@ -12,6 +13,7 @@ using namespace draw;
 
 StoryScene::StoryScene(Game& g, std::vector<std::string> p, Next n, std::string c)
     : Scene(g), pages(std::move(p)), next(n), cg(std::move(c)) {
+    for (std::string& page : pages) page = tr(page);   // 打字機效果要用翻譯後的長度
     g.audio.playMusic("ending");
 }
 

@@ -20,11 +20,12 @@ void PlayScene::drawHUD() {
     draw::panel(x, y, 96, 96, hex(HERO), 0.85f);
     ALLEGRO_BITMAP* portrait = a.bmp("portraits/hero");
     if (portrait) {
-        float bw = (float)al_get_bitmap_width(portrait), bh = (float)al_get_bitmap_height(portrait);
-        float s = std::min(88 / bw, 88 / bh);
-        al_draw_scaled_bitmap(portrait, 0, 0, bw, bh, x + 48 - bw * s / 2, y + 48 - bh * s / 2, bw * s, bh * s, 0);
+        // 只取立繪上半部的臉（正方形區域）
+        float bw = (float)al_get_bitmap_width(portrait);
+        float side = bw * 0.62f;
+        al_draw_scaled_bitmap(portrait, bw * 0.12f, bw * 0.06f, side, side, x + 4, y + 4, 88, 88, 0);
     } else {
-        sprite(a.bmp("sprites/hero"), 0, 0, 16, 16, x + 8, y + 6, false, al_map_rgb(255, 255, 255), 5);
+        draw::hero(a.bmp("sprites/hero"), 0, x + 48, y + 88, false, al_map_rgb(255, 255, 255), 2.5f);
     }
     text(a.number, hex(GOLD), x + 48, y + 98, ALLEGRO_ALIGN_CENTRE, "LV " + std::to_string(d.level));
 
@@ -82,7 +83,7 @@ void PlayScene::drawHUD() {
 
     // 互動提示
     if (!world.interactText.empty() && !panel) {
-        float w = al_get_text_width(a.medium, world.interactText.c_str()) + 40.0f;
+        float w = al_get_text_width(a.medium, tr(world.interactText).c_str()) + 40.0f;
         float iy = cfg::SCREEN_H - 170;
         al_draw_filled_rounded_rectangle(cfg::SCREEN_W / 2.0f - w / 2, iy, cfg::SCREEN_W / 2.0f + w / 2, iy + 44, 6, 6,
                                          hex(0x0B1821, 0.85f));
@@ -96,7 +97,7 @@ void PlayScene::drawHUD() {
         float hy = cfg::SCREEN_H - 232;   // 技能列上方，不要擋住畫面中央的主角
         draw::panel(cfg::SCREEN_W / 2.0f - 400, hy, 800, 110, hex(TIME), 0.75f * k);
         text(a.small, hex(WHITE, k), cfg::SCREEN_W / 2.0f, hy + 14, ALLEGRO_ALIGN_CENTRE,
-             "WASD Move   Mouse Aim   Left Click Attack   Right Click Parry   Space Dash");
+             "WASD Move / Face   Left Click Attack   Right Click Parry   Space Dash");
         text(a.small, hex(WHITE, k), cfg::SCREEN_W / 2.0f, hy + 44, ALLEGRO_ALIGN_CENTRE,
              "Q Shockwave   E Summon Echo   R Time Rift   F Interact   I Inventory   L Quests");
         if (game.progress.quest[Q_MAIN_TALK] == QUEST_ACTIVE)
@@ -162,17 +163,18 @@ void PlayScene::drawSkillBar() {
 void PlayScene::drawBossBar() {
     const Assets& a = game.assets;
     Boss& b = *world.boss;
-    float w = 640, x = cfg::SCREEN_W / 2.0f - w / 2, y = 150;
+    // 放在畫面最上方中間（左上的生命條和右上的碎片數之間），讓出空間給高大的 Boss
+    float w = 500, x = cfg::SCREEN_W / 2.0f - w / 2, y = 50;
     textShadow(a.medium, hex(DANGER), cfg::SCREEN_W / 2.0f, y - 42, ALLEGRO_ALIGN_CENTRE, b.name());
-    bar(x, y, w, 16, b.hp / b.maxHp, hex(b.shieldUp() ? ANOMALY : DANGER), hex(0x2A1418));
+    bar(x, y, w, 14, b.hp / b.maxHp, hex(b.shieldUp() ? ANOMALY : DANGER), hex(0x2A1418));
     // 階段分隔線
     float marks[2] = {b.kind == BOSS_CHRONOS ? 0.66f : 0.5f, 0.33f};
     int count = b.kind == BOSS_CHRONOS ? 2 : 1;
-    for (int i = 0; i < count; i++) al_draw_line(x + w * marks[i], y - 3, x + w * marks[i], y + 19, hex(WHITE, 0.8f), 2);
-    if (b.shieldUp()) text(a.small, hex(ANOMALY), cfg::SCREEN_W / 2.0f, y + 20, ALLEGRO_ALIGN_CENTRE,
+    for (int i = 0; i < count; i++) al_draw_line(x + w * marks[i], y - 3, x + w * marks[i], y + 17, hex(WHITE, 0.8f), 2);
+    if (b.shieldUp()) text(a.small, hex(ANOMALY), cfg::SCREEN_W / 2.0f, y + 16, ALLEGRO_ALIGN_CENTRE,
                            "SHIELDED - strike two nodes at the same time");
-    else if (b.vulnerable > 0) text(a.small, hex(TIME), cfg::SCREEN_W / 2.0f, y + 20, ALLEGRO_ALIGN_CENTRE, "VULNERABLE!");
-    else if (b.stun > 0) text(a.small, hex(GOLD), cfg::SCREEN_W / 2.0f, y + 20, ALLEGRO_ALIGN_CENTRE, "STAGGERED!");
+    else if (b.vulnerable > 0) text(a.small, hex(TIME), cfg::SCREEN_W / 2.0f, y + 16, ALLEGRO_ALIGN_CENTRE, "VULNERABLE!");
+    else if (b.stun > 0) text(a.small, hex(GOLD), cfg::SCREEN_W / 2.0f, y + 16, ALLEGRO_ALIGN_CENTRE, "STAGGERED!");
 }
 
 // 右上小地圖：每格畫成 3x3 像素

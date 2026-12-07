@@ -206,16 +206,18 @@ void drawTallTile(World& w, int tx, int ty) {
     case 'k': draw::sprite(tiles, 192, 56, 16, 24, px, py - 8, false, draw::hex(th.wallTint)); break;
     case 't': draw::sprite(tiles, 224 + frame * 16, 32, 16, 16, px, py); break;
     case '*': draw::sprite(tiles, (map.theme == 2 ? 224 : 192) + frame * 16, 16, 16, 16, px, py - 2); break;
-    case 'S':
-        draw::sprite(tiles, 208, 48, 16, 32, px, py - 16);
-        al_draw_filled_rectangle(px + 4, py - 12, px + 12, py - 6, draw::hex(draw::TIME, 0.6f + 0.3f * std::sin(t * 4)));
+    case 'S':   // 存檔點：時間錨（props.png 第 0 列，6 格循環）
+        draw::glow(a.bmp("fx/glow"), px + 8, py - 4, 34, draw::hex(draw::TIME, 0.25f + 0.1f * std::sin(t * 3)));
+        draw::cell(a.bmp("sprites/props"), cfg::PROP_CELL, (int)(t * 6) % 6, 0, px + 8, py + 15, cfg::SPRITE_SCALE);
         break;
     case 'T':
         draw::sprite(tiles, 112, 80, 32, 32, px - 8, py - 16);
         draw::glow(a.bmp("fx/twirl"), px + 8, py - 2, 30, draw::hex(draw::TIME, 0.8f), t * 1.5f);
         draw::glow(a.bmp("fx/magic"), px + 8, py - 2, 24, draw::hex(draw::GOLD, 0.5f), -t);
         break;
-    case '?': draw::sprite(tiles, 112, 48, 16, 16, px, py); break;
+    case '?':   // 告示牌：古書（props.png 第 2 列，6 格循環）
+        draw::cell(a.bmp("sprites/props"), cfg::PROP_CELL, (int)(t * 5) % 6, 2, px + 8, py + 15, cfg::SPRITE_SCALE);
+        break;
     default: break;
     }
 }
